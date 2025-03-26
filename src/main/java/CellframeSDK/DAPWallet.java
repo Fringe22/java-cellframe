@@ -2,12 +2,15 @@ package CellframeSDK;
 
 import CellframeSDK.DAPAddress;
 import CellframeSDK.DAPCert;
+import java.lang.ref.Cleaner;
 
 public class DAPWallet{
     private long p_dap_wallet = 0;
+    private static final Cleaner CLEANER = Cleaner.create();
 
     private DAPWallet(long ap_wallet) {
         this.p_dap_wallet = ap_wallet;
+        CLEANER.register(this, new WalletClose(this.p_dap_wallet) );
     }
 
     public long getWalletInternalPtr() {
@@ -49,6 +52,20 @@ public class DAPWallet{
             return DAPCert.fromWallet(this);
         } catch (Exception e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    static class WalletClose implements Runnable {
+        private long p_dap_wallet;
+
+        WalletClose(long wal) {
+            this.p_dap_wallet = wal;
+        }
+
+        @Override
+        public void run() {
+            // wrapper_jni_dap_wallet_close(this.p_dap_wallet);
+            this.p_dap_wallet = 0;
         }
     }
 
