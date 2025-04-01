@@ -1,0 +1,200 @@
+package net.cellframe.sdk;
+
+import net.cellframe.sdk.wallet.DAPWallet;
+import net.cellframe.sdk.wallet.DAPWalletAddress;
+import net.cellframe.sdk.wallet.DAPWalletType;
+import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
+import net.cellframe.sdk.utils.Helpers;
+
+public class SignTool {
+    private static final String HELP_TEXT = 
+        "Usage: SignTool {-w, --wallet <path_to_wallet_file> | -z, --seed <seed_phrase> -s <sign_type>} [OPTIONS] | " +
+        "{-c -w <wallet_name> -d <path_to_save_wallet_file> -s <sign_type> -z <seed_phrase>} | " +
+        "{-a {-w <path_to_wallet_file> | -z, --seed <seed_phrase> -s <sign_type>} -i 0x<net_id>}\n\r" +
+        "Signs the datum passed to the input using specified wallet and sends its items in the json-format.\n\r" +
+        "Datum sign options:\n\r" +
+        "\t-w, --wallet     specifies path to the wallet for datum sign or wallet name\n\r" +
+        "\t-p, --password   specifies walled password if needed\n\r" +
+        "\t-f, --filename   specifies input json-file with datum items. If not specified, it will be received from stdin\n\r" +
+        "\t-o, --out        specifies output json-file. If not specified, it will be sent into stdout\n\r" +
+        "\t-b, --beauty     enables output JSON beautification\n\r" +
+        "\t-z, --seed       specifies the seed phrase\n\r" +
+        "\t-s, --sign-type  specifies wallet sign type. Available options: sig_dil, sig_falcon\n\r" +
+        "\t-x, --sha2       use sha256 hash function for seed hashing\n\r" +
+        "\n\r" +
+        "\t-c, --create     creates the wallet -w with password -p\n\r" +
+        "Wallet creation options:\n\r" +
+        "\t-w, --wallet     specifies wallet name\n\r" +
+        "\t-d, --path       specifies path to save wallet file\n\r" +
+        "\t-s, --sign-type  specifies wallet sign type. Available options: sig_dil, sig_falcon\n\r" +
+        "\t-z, --seed       specifies the seed phrase\n\r" +
+        "\t-x, --sha2       use sha256 hash function for seed hashing\n\r" +
+        "\t-0, --version0   use legacy Dashboard-compatible hashing. Implies sha256 automatically\n\r" +
+        "Wallet get address:\n\r" +
+        "\t-a, --get-addr   prints wallet address in the specified net\n\r" +
+        "\t-w, --wallet     specifies path to the wallet file\n\r" +
+        "\t-z, --seed       specifies the seed phrase\n\r" +
+        "\t-s, --sign-type  specifies wallet sign type. Available options: sig_dil, sig_falcon\n\r" +
+        "\t-x, --sha2       use sha256 hash function for seed hashing\n\r" +
+        "\t-0, --version0   use legacy Dashboard-compatible hashing. Implies sha256 automatically\n\r" +
+        "\t-i, --net-id     hex id of the net\n\r";
+
+    private static Map<String, String> parseArgs(String[] args) {
+        Map<String, String> options = new HashMap<>();
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
+            switch (arg) {
+                case "--version":
+                    options.put("version", "true");
+                    break;
+                case "-w":
+                case "--wallet":
+                    if (i + 1 < args.length) options.put("wallet", args[++i]);
+                    break;
+                case "-p":
+                case "--password":
+                    if (i + 1 < args.length) options.put("password", args[++i]);
+                    break;
+                case "-f":
+                case "--filename":
+                    if (i + 1 < args.length) options.put("filename", args[++i]);
+                    break;
+                case "-o":
+                case "--out":
+                    if (i + 1 < args.length) options.put("out", args[++i]);
+                    break;
+                case "-b":
+                case "--beauty":
+                    options.put("beauty", "true");
+                    break;
+                case "-z":
+                case "--seed":
+                    if (i + 1 < args.length) options.put("seed", args[++i]);
+                    break;
+                case "-s":
+                case "--sign-type":
+                    if (i + 1 < args.length) options.put("sign-type", args[++i]);
+                    break;
+                case "-x":
+                case "--sha2":
+                    options.put("sha2", "true");
+                    break;
+                case "-c":
+                case "--create":
+                    options.put("create", "true");
+                    break;
+                case "-d":
+                case "--path":
+                    if (i + 1 < args.length) options.put("path", args[++i]);
+                    break;
+                case "-0":
+                case "--version0":
+                    options.put("version0", "true");
+                    break;
+                case "-a":
+                case "--get-addr":
+                    options.put("get-addr", "true");
+                    break;
+                case "-i":
+                case "--net-id":
+                    if (i + 1 < args.length) options.put("net-id", args[++i]);
+                    break;
+                case "-h":
+                case "--help":
+                    options.put("help", "true");
+                    break;
+                default:
+                    System.err.println("Unknown option: " + arg);
+                    break;
+            }
+        }
+        return options;
+    }
+
+    private static void handleGetAddress(Map<String, String> options) {
+        try {
+            String walletPath = options.get("wallet");
+            String netIdHex = options.get("net-id");
+            
+            if (walletPath == null || netIdHex == null) {
+                System.err.println("Error: Wallet path and network ID are required for get-addr command");
+                return;
+            }
+
+            // Convert hex network ID to long
+            long netId = Helpers.netIdHexToLong(netIdHex);
+            
+            try (DAPWallet wallet = DAPWallet.fromFile(new File(walletPath), options.get("password"))) {
+                DAPWalletAddress address = wallet.getAddress(netId);
+                System.out.println(address.toString());
+            }
+        } catch (Exception e) {
+            System.err.println("Error getting address: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    private static void handleCreateWallet(Map<String, String> options) {
+        try {
+            String walletFile = options.get("wallet");
+            String seed = options.get("seed");
+            String signTypeStr = options.get("sign-type");
+            String password = options.get("password");
+            boolean useSha2 = options.containsKey("sha2");
+            boolean useVersion0 = options.containsKey("version0");
+
+            if (walletFile == null || seed == null || signTypeStr == null) {
+                System.err.println("Error: Wallet file, seed and sign-type are required for wallet creation");
+                return;
+            }
+
+            // Parse sign type
+            DAPWalletType signType = DAPWalletType.fromString(signTypeStr);
+
+            // Create wallet from seed
+            DAPWallet wallet = DAPWallet.create(new File(walletFile), seed, signType, useSha2 || useVersion0, useVersion0);
+
+            System.out.println("Wallet created successfully: " + walletFile);
+        } catch (Exception e) {
+            System.err.println("Error creating wallet: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    private static void handleSignData(Map<String, String> options) {
+        // TODO: Implement data signing
+        System.out.println("Data signing not implemented yet");
+    }
+
+    public static void main(String[] args) {
+        if (args.length == 0) {
+            System.out.println(HELP_TEXT);
+            System.exit(1);
+        }
+
+        Map<String, String> options = parseArgs(args);
+
+        if (options.containsKey("version")) {
+            System.out.println("1.0-0");
+            System.exit(0);
+        }
+
+        if (options.containsKey("help")) {
+            System.out.println(HELP_TEXT);
+            System.exit(0);
+        }
+
+        if (options.containsKey("get-addr")) {
+            handleGetAddress(options);
+        } else if (options.containsKey("create")) {
+            handleCreateWallet(options);
+        } else if (options.containsKey("wallet") || options.containsKey("seed")) {
+            handleSignData(options);
+        } else {
+            System.out.println(HELP_TEXT);
+            System.exit(1);
+        }
+    }
+} 
