@@ -1,12 +1,25 @@
+#include <string.h>
+#include <stdio.h>
+#include <inttypes.h>
+
+#include "dap_common.h"
+#include "dap_config.h"
+#include "dap_cert.h"
+#include "dap_cert_file.h"
+#include "dap_chain_wallet.h"
+#include "dap_file_utils.h"
+#include "json.h"
 #include "dap_wallet.h"
 #include "dap_chain_wallet.h"
 #include "dap_common.h"
 #include "dap_chain_net.h"
 #include "dap_sign.h"
-#include <string.h>
-#include <stdio.h>
-#include <inttypes.h>
+
+//#include "sha2.h"
+
+
 #define LOG_TAG "DAPWallet"
+
 
 JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_openFile
   (JNIEnv *env, jclass clazz, jstring fileName, jstring password, jintArray outStat) {
@@ -97,38 +110,70 @@ JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_getAddress
     return (jlong)addr;
 }
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_createFromSeed
-  (JNIEnv *env, jclass clazz, jstring fileName, jstring seed, jstring signType, jboolean useSha2, jboolean useVersion0, jintArray outStat) {
-    const char *fileNameStr = (*env)->GetStringUTFChars(env, fileName, NULL);
-    const char *seedStr = (*env)->GetStringUTFChars(env, seed, NULL);
-    const char *signTypeStr = (*env)->GetStringUTFChars(env, signType, NULL);
-    unsigned int status = 0;
+bool get_seed_hash(const char *seedStr, const char *passwordStr, bool legacy_mode, uint8_t *out) {
+    if (legacy_mode) { //sha256 + seed+password
+        //sha256 problem here
+        /*
+        char *trimmed_seed = DAP_NEW_Z_SIZE(char, strlen(seedStr) + strlen(passwordStr) + 1);
+        size_t j = 0;
+        for(size_t i = 0; i < strlen(seedStr); i++) {
+            if(!isspace(seedStr[i])) {
+                trimmed_seed[j++] = seedStr[i];
+            }
+        }
+        strcat(trimmed_seed, passwordStr);
+        uint8_t hash_bytes[32];
+        sha256(out, (const uint8_t*)seedStr, strlen(seedStr));
+        DAP_DEL_Z(trimmed_seed)
+               return 0;
+        */
+       log_it(L_DEBUG, "get_seed_hash: legacy_mode not supported for now");
+       return false;
+    } else {
+        return dap_hash_fast(seedStr, strlen(seedStr), out);
+    }
+}
 
-    log_it(L_DEBUG, "Creating wallet from seed with type: %s", signTypeStr);
+
+JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_createNative
+  (JNIEnv *env, jclass clazz, jstring path, jstring name, jstring signType, jstring seed, jstring password, jboolean useSha2, jboolean useVersion0) {
+    log_it(L_DEBUG, "Creating wallet");
     
+    const char *pathStr = path ? (*env)->GetStringUTFChars(env, path, NULL) : "./";
+    const char *nameStr = name ? (*env)->GetStringUTFChars(env, name, NULL) : "wallet";
+    const char *seedStr = seed ? (*env)->GetStringUTFChars(env, seed, NULL) : NULL;
+    const char *signTypeStr = signType ? (*env)->GetStringUTFChars(env, signType, NULL) : "sig_dil";
+    const char *passwordStr = password ? (*env)->GetStringUTFChars(env, password, NULL) : NULL;
+
+    log_it(L_DEBUG, "Creating wallet with type: %s", signTypeStr);
+    
+    dap_chain_wallet_t *wallet = NULL;
     dap_sign_type_t sigType = dap_sign_type_from_str(signTypeStr);
     
-    dap_chain_wallet_t *wallet = dap_chain_wallet_create_with_seed(
-        fileNameStr, 
-        ".", 
-        sigType, 
-        seedStr,
-        strlen(seedStr), 
-        NULL 
-    );
-
-    (*env)->ReleaseStringUTFChars(env, seed, seedStr);
-    (*env)->ReleaseStringUTFChars(env, signType, signTypeStr);
-
-    jint *outStatArr = (*env)->GetIntArrayElements(env, outStat, NULL);
-    outStatArr[0] = (jint)status;
-    (*env)->ReleaseIntArrayElements(env, outStat, outStatArr, 0);
-
-    if (!wallet) {
-        log_it(L_ERROR, "Failed to create wallet from seed, status: %u", status);
-        return 0;
+    if (!seedStr) {
+        log_it(L_DEBUG, "Creating wallet without seed");
+        wallet = dap_chain_wallet_create(nameStr, pathStr, sigType, passwordStr);
+        if (!wallet) {
+            log_it(L_ERROR, "Failed to create wallet");
+        }
+    } else {
+        log_it(L_DEBUG, "Creating wallet with seed");
+        uint8_t seed_hash[DAP_HASH_FAST_SIZE];
+        if (!get_seed_hash(seedStr, passwordStr ? passwordStr : "", useSha2, seed_hash)) {
+            log_it(L_ERROR, "Failed to get seed hash");
+        } else {
+            wallet = dap_chain_wallet_create_with_seed(nameStr, pathStr, sigType, seed_hash, DAP_HASH_FAST_SIZE, passwordStr);
+            if (!wallet) {
+                log_it(L_ERROR, "Failed to create wallet with seed");
+            }
+        }
     }
 
-    log_it(L_DEBUG, "Successfully created wallet from seed");
+    if (path) (*env)->ReleaseStringUTFChars(env, path, pathStr);
+    if (name) (*env)->ReleaseStringUTFChars(env, name, nameStr);
+    if (signType) (*env)->ReleaseStringUTFChars(env, signType, signTypeStr);
+    if (seed) (*env)->ReleaseStringUTFChars(env, seed, seedStr);
+    if (password) (*env)->ReleaseStringUTFChars(env, password, passwordStr);
+
     return (jlong)wallet;
 }

@@ -64,8 +64,10 @@ tasks.register<Exec>("compileJNI") {
     commandLine(
         "gcc",
         "-shared",
+        "-std=c11",
         "-DDAP_OS_UNIX=1",
         "-DDAP_OS_BSD=1",
+        "-DSPHINCSPLUS_FLEX=1",
         "-fPIC",
         "-I${includePath}",
         "-I${includePlatformPath}",

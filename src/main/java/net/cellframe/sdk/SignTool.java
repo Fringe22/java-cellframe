@@ -7,7 +7,8 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import net.cellframe.sdk.utils.Helpers;
-
+import java.nio.file.Path;
+import java.nio.file.Paths;
 public class SignTool {
     private static final String HELP_TEXT = 
         "Usage: SignTool {-w, --wallet <path_to_wallet_file> | -z, --seed <seed_phrase> -s <sign_type>} [OPTIONS] | " +
@@ -138,15 +139,16 @@ public class SignTool {
 
     private static void handleCreateWallet(Map<String, String> options) {
         try {
-            String walletFile = options.get("wallet");
+            String walletName = options.get("wallet");
+            String walletPath = options.get("path");
             String seed = options.get("seed");
-            String signTypeStr = options.get("sign-type");
+            String signTypeStr = options.get("sign-type") != null ? options.get("sign-type") : "sig_dil";
             String password = options.get("password");
             boolean useSha2 = options.containsKey("sha2");
             boolean useVersion0 = options.containsKey("version0");
 
-            if (walletFile == null || seed == null || signTypeStr == null) {
-                System.err.println("Error: Wallet file, seed and sign-type are required for wallet creation");
+            if (walletName == null || walletPath == null) {
+                System.err.println("Error: Wallet name, path, and sign-type are required for wallet creation");
                 return;
             }
 
@@ -154,9 +156,10 @@ public class SignTool {
             DAPWalletType signType = DAPWalletType.fromString(signTypeStr);
 
             // Create wallet from seed
-            DAPWallet wallet = DAPWallet.create(new File(walletFile), seed, signType, useSha2 || useVersion0, useVersion0);
+            
+            DAPWallet wallet = DAPWallet.create(Paths.get(walletPath), walletName, signType, seed, password);
 
-            System.out.println("Wallet created successfully: " + walletFile);
+            System.out.println("Wallet created successfully: " + walletPath + walletName);
         } catch (Exception e) {
             System.err.println("Error creating wallet: " + e.getMessage());
             e.printStackTrace();
