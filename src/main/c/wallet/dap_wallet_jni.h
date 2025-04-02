@@ -22,6 +22,9 @@ JNIEXPORT jlong JNICALL Java_net_demlabs_cellframe_wallet_DapWallet_getAddress
 JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_createNative
   (JNIEnv *env, jclass clazz, jstring path, jstring name,  jstring signType, jstring seed, jstring password, jboolean useSha2, jboolean useVersion0);
 
+JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_getEncKey
+  (JNIEnv *env, jclass clazz, jlong walletPtr);
+
 #ifdef __cplusplus
 }
 #endif

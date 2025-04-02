@@ -3,12 +3,25 @@ package net.cellframe.sdk;
 import net.cellframe.sdk.wallet.DAPWallet;
 import net.cellframe.sdk.wallet.DAPWalletAddress;
 import net.cellframe.sdk.wallet.DAPWalletType;
+import net.cellframe.sdk.crypto.DAPEncKey;
+import net.cellframe.sdk.crypto.DAPEncKeyType;
+import net.cellframe.sdk.datum.DAPDatumTx;
+import net.cellframe.sdk.signer.DAPSigner;
 import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import net.cellframe.sdk.utils.Helpers;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.BufferedWriter;
+import java.io.FileWriter;  
+
+
 public class SignTool {
     private static final String HELP_TEXT = 
         "Usage: SignTool {-w, --wallet <path_to_wallet_file> | -z, --seed <seed_phrase> -s <sign_type>} [OPTIONS] | " +
@@ -123,7 +136,6 @@ public class SignTool {
                 System.err.println("Error: Wallet path and network ID are required for get-addr command");
                 return;
             }
-
             // Convert hex network ID to long
             long netId = Helpers.netIdHexToLong(netIdHex);
             
@@ -131,6 +143,7 @@ public class SignTool {
                 DAPWalletAddress address = wallet.getAddress(netId);
                 System.out.println(address.toString());
             }
+
         } catch (Exception e) {
             System.err.println("Error getting address: " + e.getMessage());
             e.printStackTrace();
@@ -144,19 +157,13 @@ public class SignTool {
             String seed = options.get("seed");
             String signTypeStr = options.get("sign-type") != null ? options.get("sign-type") : "sig_dil";
             String password = options.get("password");
-            boolean useSha2 = options.containsKey("sha2");
-            boolean useVersion0 = options.containsKey("version0");
 
             if (walletName == null || walletPath == null) {
                 System.err.println("Error: Wallet name, path, and sign-type are required for wallet creation");
                 return;
             }
 
-            // Parse sign type
             DAPWalletType signType = DAPWalletType.fromString(signTypeStr);
-
-            // Create wallet from seed
-            
             DAPWallet wallet = DAPWallet.create(Paths.get(walletPath), walletName, signType, seed, password);
 
             System.out.println("Wallet created successfully: " + walletPath + walletName);
@@ -166,9 +173,79 @@ public class SignTool {
         }
     }
 
+    private static String readInput(String filename) throws IOException {
+        StringBuilder input = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new FileReader(filename))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                    input.append(line);
+            }
+        }
+        return input.toString();
+    }
+    
+    private static String readInput(InputStream inputStream) throws IOException {
+        StringBuilder input = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                input.append(line); 
+            }
+        }
+        return input.toString();
+    }
+    
+    private static void writeOutput(String output, String filename) throws IOException {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(filename))) {
+            writer.write(output);
+        }
+    }   
+    
     private static void handleSignData(Map<String, String> options) {
-        // TODO: Implement data signing
-        System.out.println("Data signing not implemented yet");
+        try {
+            String walletPath = options.get("wallet");
+            String filename = options.get("filename") != null ? options.get("filename") : null;
+            String out = options.get("out") != null ? options.get("out") : null;
+            String password = options.get("password") != null ? options.get("password") : null;
+            String signTypeStr = options.get("sign-type") != null ? options.get("sign-type") : "sig_dil";
+            String seed = options.get("seed") != null ? options.get("seed") : null;
+            String netIdHex = options.get("net-id") != null ? options.get("net-id") : null;
+
+            if (walletPath == null && seed == null)
+            {
+                System.err.println("Error: wallet path or seed are required");
+                return;
+            }
+
+            if (netIdHex == null) {
+                System.err.println("Error: net id is required");
+                return;
+            }
+
+            String input = filename != null ? readInput(filename) : readInput(System.in);
+            if (input == null) {
+                System.err.println("Error: input is required");
+                return;
+            }
+
+            DAPEncKey encKey = walletPath != null ? 
+                            DAPWallet.fromFile(new File(walletPath), password).getEncKey() :
+                            DAPEncKey.fromSeed(DAPEncKeyType.fromString(signTypeStr), seed);
+
+            DAPDatumTx datumTx = DAPDatumTx.fromJson(input);
+            DAPSigner signer = new DAPSigner(encKey);
+            DAPDatumTx signedDatumTx = signer.signDatumTx(datumTx);
+
+            if (out != null) {
+                writeOutput(signedDatumTx.toJson(), out);
+            } else {
+                System.out.println(signedDatumTx.toJson());
+            }
+        }
+        catch (Exception e) {
+            System.err.println("Error: " + e.getMessage());
+            e.printStackTrace();
+        }
     }
 
     public static void main(String[] args) {

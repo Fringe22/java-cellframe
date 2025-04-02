@@ -27,6 +27,25 @@ val platform = when {
     else -> throw GradleException("Unsupported operating system: $os")
 }
 
+// Define OS-specific flags
+val dapOsFlags = mutableListOf<String>().apply {
+    when (platform) {
+        "darwin" -> {
+            add("-DDAP_OS_UNIX=1")
+            add("-DDAP_OS_DARWIN=1")
+            add("-DDARWIN=1")
+            add("-DDAP_OS_BSD=1")
+        }
+        "linux" -> {
+            add("-DDAP_OS_UNIX=1")
+            add("-DDAP_OS_LINUX=1")
+        }
+        "windows" -> {
+            add("-DDAP_OS_WINDOWS=1")
+        }
+    }
+}
+
 // Configure native library build
 tasks.register<Exec>("cmakeConfigure") {
     workingDir("${project.projectDir}/cellframe-sdk")
@@ -61,18 +80,25 @@ tasks.register<Exec>("compileJNI") {
     val sdkInstallDir = "${project.projectDir}/cellframe-sdk/install"
     
     workingDir("${project.projectDir}/src/main/c/wallet")
-    commandLine(
+    
+    val compileCommand = mutableListOf(
         "gcc",
         "-shared",
-        "-std=c11",
-        "-DDAP_OS_UNIX=1",
-        "-DDAP_OS_BSD=1",
+        "-std=c11"
+    )
+    
+    // Add OS-specific flags
+    compileCommand.addAll(dapOsFlags)
+    
+    // Add the rest of the flags
+    compileCommand.addAll(
+        listOf(
         "-DSPHINCSPLUS_FLEX=1",
         "-fPIC",
         "-I${includePath}",
         "-I${includePlatformPath}",
         "-I${System.getenv("JAVA_HOME")}/include",
-        "-I${System.getenv("JAVA_HOME")}/include/darwin",
+        "-I${System.getenv("JAVA_HOME")}/include/${platform}",
         "-I${sdkInstallDir}/include",
         "-I${sdkInstallDir}/include/dap/core",
         "-I${sdkInstallDir}/include/dap/crypto",
@@ -212,9 +238,16 @@ tasks.register<Exec>("compileJNI") {
         "-ldap_chain_cs_dag",
         "-ldap_chain_wallet",
         "-o", "libdap_wallet.so",
-        "dap_wallet.c",
-        "dap_chain_addr.c"
+        "dap_wallet_jni.c",
+        "dap_chain_addr_jni.c",
+        "dap_enc_key_jni.c",
+        "dap_chain_datum_tx_jni.c",
+        "dap_signer_jni.c",
+        "utils.c"
+        )
     )
+    
+    commandLine(compileCommand)
     dependsOn("cmakeInstall")
 }
 
