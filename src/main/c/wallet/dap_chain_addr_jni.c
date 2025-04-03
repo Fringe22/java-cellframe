@@ -1,10 +1,11 @@
+#define LOG_TAG "DAPAddress"
+
 #include "dap_chain_addr_jni.h"
 #include "dap_chain_wallet.h"
 #include "dap_common.h"
 #include "dap_chain_net.h"
 #include <string.h>
 #include <stdio.h>
-#define LOG_TAG "DAPAddress "
 
 JNIEXPORT jstring JNICALL Java_net_cellframe_sdk_wallet_DAPWalletAddress_toStringNative
   (JNIEnv *env, jobject obj, jlong addressPtr) {
