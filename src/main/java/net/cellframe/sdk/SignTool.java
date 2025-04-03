@@ -230,7 +230,7 @@ public class SignTool {
 
             DAPEncKey encKey = walletPath != null ? 
                             DAPWallet.fromFile(new File(walletPath), password).getEncKey() :
-                            DAPEncKey.fromSeed(DAPEncKeyType.fromString(signTypeStr), seed);
+                            DAPEncKey.fromSeed(DAPEncKeyType.SIG_DILITHIUM, seed);
 
             DAPDatumTx datumTx = DAPDatumTx.fromJson(input);
             DAPSigner signer = new DAPSigner(encKey);

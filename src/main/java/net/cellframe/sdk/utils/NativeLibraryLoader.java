@@ -43,8 +43,36 @@ public class NativeLibraryLoader {
             String nativePath = NATIVE_FOLDER + platform + "/" + arch;
             System.out.println("Looking for libraries in: " + nativePath);
             
-            String jniLibrary = "libdap_wallet." + platform + "." + arch + "." + (platform.equals("darwin") ? "dylib" : "so");
-            System.out.println("Attempting to load JNI library: " + jniLibrary);
+            String extension = "";
+            if (platform.equals("darwin")) {
+                extension = "dylib";
+            } else if (platform.equals("linux")) {
+                extension = "so";
+            } else if (platform.equals("windows")) {
+                extension = "dll";
+            }
+            
+            String jniLibrary = "libdap_wallet." + platform + "." + arch + "." + extension;
+            System.out.println("Attempting to load JNI library: " + jniLibrary + " from path: " + nativePath);
+            
+            // List all resources on classpath for debugging
+            try {
+                ClassLoader classLoader = NativeLibraryLoader.class.getClassLoader();
+                InputStream resourceStream = classLoader.getResourceAsStream(nativePath.substring(1));
+                System.out.println("Resource stream for directory: " + (resourceStream != null ? "found" : "not found"));
+                
+                // Try to list resources in the jar
+                InputStream rootStream = classLoader.getResourceAsStream("/");
+                System.out.println("Root resource stream: " + (rootStream != null ? "found" : "not found"));
+                
+                // Try direct path
+                InputStream directStream = classLoader.getResourceAsStream(nativePath + "/" + jniLibrary);
+                System.out.println("Direct resource stream for library: " + (directStream != null ? "found" : "not found"));
+            } catch (Exception e) {
+                System.out.println("Error listing resources: " + e.getMessage());
+                e.printStackTrace();
+            }
+            
             loadLibrary(nativePath + "/" + jniLibrary, tempDir);
             
             List<String> libraries = getResourceFiles(nativePath);
@@ -60,7 +88,8 @@ public class NativeLibraryLoader {
             loaded = true;
             System.out.println("All native libraries loaded successfully");
         } catch (IOException e) {
-            throw new RuntimeException("Failed to load native libraries", e);
+            e.printStackTrace();
+            throw new RuntimeException("Failed to load native libraries: " + e.getMessage(), e);
         }
     }
 
@@ -68,42 +97,70 @@ public class NativeLibraryLoader {
         System.out.println("Attempting to load library from: " + resourcePath);
         try (InputStream in = NativeLibraryLoader.class.getResourceAsStream(resourcePath)) {
             if (in == null) {
-                throw new RuntimeException("Cannot find native library: " + resourcePath + 
-                    "\nPlease ensure the library is properly packaged in the jar under the native directory.");
-            }
-
-            String fileName = resourcePath.substring(resourcePath.lastIndexOf('/') + 1);
-            File tempFile = new File(tempDir.toFile(), fileName);
-            tempFiles.add(tempFile);
-            tempFile.deleteOnExit();
-
-            System.out.println("Extracting library to: " + tempFile.getAbsolutePath());
-            try (FileOutputStream out = new FileOutputStream(tempFile)) {
-                byte[] buffer = new byte[1024];
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    out.write(buffer, 0, read);
+                // Try alternate path format
+                String alternatePath = resourcePath;
+                if (resourcePath.startsWith("/")) {
+                    alternatePath = resourcePath.substring(1);
+                } else {
+                    alternatePath = "/" + resourcePath;
                 }
+                
+                System.out.println("Library not found, trying alternate path: " + alternatePath);
+                InputStream altIn = NativeLibraryLoader.class.getResourceAsStream(alternatePath);
+                
+                if (altIn == null) {
+                    throw new RuntimeException("Cannot find native library: " + resourcePath + 
+                        "\nAlso tried: " + alternatePath +
+                        "\nPlease ensure the library is properly packaged in the jar under the native directory.");
+                }
+                
+                System.out.println("Found library using alternate path");
+                try (InputStream altStream = altIn) {
+                    extractAndLoadLibrary(alternatePath, altStream, tempDir);
+                }
+                return;
             }
 
-            // Make the file executable
-            tempFile.setExecutable(true);
+            extractAndLoadLibrary(resourcePath, in, tempDir);
+        }
+    }
+    
+    private static void extractAndLoadLibrary(String resourcePath, InputStream in, Path tempDir) throws IOException {
+        String fileName = resourcePath.substring(resourcePath.lastIndexOf('/') + 1);
+        File tempFile = new File(tempDir.toFile(), fileName);
+        tempFiles.add(tempFile);
+        tempFile.deleteOnExit();
 
-            // Load the library
-            System.out.println("Loading extracted library: " + tempFile.getAbsolutePath());
-            try {
-                System.load(tempFile.getAbsolutePath());
-                System.out.println("Successfully loaded library: " + fileName);
-            } catch (UnsatisfiedLinkError e) {
-                throw new RuntimeException("Failed to load native library: " + fileName + 
-                    "\nError: " + e.getMessage() + 
-                    "\nLibrary path: " + tempFile.getAbsolutePath(), e);
+        System.out.println("Extracting library to: " + tempFile.getAbsolutePath());
+        try (FileOutputStream out = new FileOutputStream(tempFile)) {
+            byte[] buffer = new byte[1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
             }
+        }
+
+        // Make the file executable
+        tempFile.setExecutable(true);
+
+        // Load the library
+        System.out.println("Loading extracted library: " + tempFile.getAbsolutePath());
+        try {
+            System.load(tempFile.getAbsolutePath());
+            System.out.println("Successfully loaded library: " + fileName);
+        } catch (UnsatisfiedLinkError e) {
+            System.err.println("Failed to load native library: " + fileName);
+            System.err.println("Error: " + e.getMessage());
+            System.err.println("Library path: " + tempFile.getAbsolutePath());
+            e.printStackTrace();
+            throw new RuntimeException("Failed to load native library: " + fileName, e);
         }
     }
 
     private static List<String> getResourceFiles(String path) throws IOException {
         List<String> filenames = new ArrayList<>();
+        
+        // Try with starting slash
         try (InputStream in = NativeLibraryLoader.class.getResourceAsStream(path)) {
             if (in != null) {
                 String[] files = new String(in.readAllBytes()).split("\n");
@@ -112,8 +169,28 @@ public class NativeLibraryLoader {
                         filenames.add(file.trim());
                     }
                 }
+                return filenames;
+            }
+        } catch (Exception e) {
+            System.out.println("Error listing resources with starting slash: " + e.getMessage());
+        }
+        
+        // Try without starting slash
+        if (path.startsWith("/")) {
+            try (InputStream in = NativeLibraryLoader.class.getResourceAsStream(path.substring(1))) {
+                if (in != null) {
+                    String[] files = new String(in.readAllBytes()).split("\n");
+                    for (String file : files) {
+                        if (file.trim().length() > 0) {
+                            filenames.add(file.trim());
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                System.out.println("Error listing resources without starting slash: " + e.getMessage());
             }
         }
+        
         return filenames;
     }
 

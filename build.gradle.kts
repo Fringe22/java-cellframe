@@ -46,6 +46,8 @@ val dapOsFlags = mutableListOf<String>().apply {
     }
 }
 
+
+
 // Configure native library build
 tasks.register<Exec>("cmakeConfigure") {
     workingDir("${project.projectDir}/cellframe-sdk")
@@ -89,6 +91,17 @@ tasks.register<Exec>("compileJNI") {
     
     // Add OS-specific flags
     compileCommand.addAll(dapOsFlags)
+    
+    // Add platform-specific compiler flags
+    when (platform) {
+        "linux" -> {
+            compileCommand.add("-pthread")
+            compileCommand.add("-D_GNU_SOURCE") // For valloc support
+        }
+        else -> {
+            // No additional flags needed for other platforms
+        }
+    }
     
     // Add the rest of the flags
     compileCommand.addAll(
@@ -255,14 +268,18 @@ tasks.register<Exec>("compileJNI") {
 tasks.register<Copy>("copyNativeLibs") {
     dependsOn("cmakeBuild", "compileJNI")
     
-    destinationDir = layout.buildDirectory.dir("native/${platform}/${arch}").get().asFile
+    // Create the directory structure that matches what the JVM will expect
+    destinationDir = layout.buildDirectory.dir("resources/main/native/${platform}/${arch}").get().asFile
     
-    //rename for darwin (TODO: fix this)
     from("${project.projectDir}/src/main/c/wallet") {
         include("libdap_wallet.so")
-        rename { "libdap_wallet.${platform}.${arch}.dylib" }
+        when (platform) {
+            "darwin" -> rename { "libdap_wallet.${platform}.${arch}.dylib" }
+            "linux" -> rename { "libdap_wallet.${platform}.${arch}.so" }
+            "windows" -> rename { "libdap_wallet.${platform}.${arch}.dll" }
+            else -> rename { "libdap_wallet.${platform}.${arch}.so" } // Default to .so
+        }
     }
-    
 }
 
 tasks.named<Jar>("jar") {
@@ -274,9 +291,8 @@ tasks.named<Jar>("jar") {
 
     from(sourceSets.main.get().output)
     
-    from(layout.buildDirectory.dir("native")) {
-        into("native")
-    }
+    // No need to copy from build/native as the copyNativeLibs task now puts files directly 
+    // into build/resources/main which will be included in the JAR automatically
     
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     
