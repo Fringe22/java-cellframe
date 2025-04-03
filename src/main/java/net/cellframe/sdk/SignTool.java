@@ -7,6 +7,7 @@ import net.cellframe.sdk.crypto.DAPEncKey;
 import net.cellframe.sdk.crypto.DAPEncKeyType;
 import net.cellframe.sdk.datum.DAPDatumTx;
 import net.cellframe.sdk.signer.DAPSigner;
+import net.cellframe.sdk.wallet.DAPNetID;
 import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
@@ -137,10 +138,9 @@ public class SignTool {
                 return;
             }
             // Convert hex network ID to long
-            long netId = Helpers.netIdHexToLong(netIdHex);
             
             try (DAPWallet wallet = DAPWallet.fromFile(new File(walletPath), options.get("password"))) {
-                DAPWalletAddress address = wallet.getAddress(netId);
+                DAPWalletAddress address = wallet.getAddress(DAPNetID.fromHex(netIdHex));
                 System.out.println(address.toString());
             }
 
