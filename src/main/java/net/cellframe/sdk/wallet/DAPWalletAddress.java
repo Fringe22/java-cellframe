@@ -3,7 +3,7 @@ package net.cellframe.sdk.wallet;
 import net.cellframe.sdk.utils.NativeLibraryLoader;
 import java.lang.ref.Cleaner;
 import java.io.File;
-
+import net.cellframe.sdk.wallet.DAPNetID;
 public class DAPWalletAddress implements AutoCloseable {
     private static final Cleaner cleaner = Cleaner.create();
     
@@ -12,16 +12,18 @@ public class DAPWalletAddress implements AutoCloseable {
     }
 
     private final long nativeHandle; 
+    private final DAPNetID netId;
     private boolean isClosed;
     private final Cleaner.Cleanable cleanable;
     
     // Package-private constructor to be used by DAPWallet
-    DAPWalletAddress(long nativeHandle) {
+    DAPWalletAddress(long nativeHandle, DAPNetID netId) {
         if (nativeHandle == 0) {
             throw new IllegalArgumentException("Invalid native handle");
         }
         this.nativeHandle = nativeHandle;
         this.isClosed = false;
+        this.netId = netId;
         this.cleanable = cleaner.register(this, new NativeResourceCleaner(nativeHandle));
     }
 

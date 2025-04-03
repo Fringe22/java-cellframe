@@ -21,7 +21,6 @@ bool get_seed_hash(const char *seedStr, const char *passwordStr, bool legacy_mod
         DAP_DEL_Z(trimmed_seed)
                return 0;
         */
-       log_it(L_DEBUG, "get_seed_hash: legacy_mode not supported for now");
        return false;
     } else {
         return dap_hash_fast(seedStr, strlen(seedStr), (dap_chain_hash_fast_t*)out);

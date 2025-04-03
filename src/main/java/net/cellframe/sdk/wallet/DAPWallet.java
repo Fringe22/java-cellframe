@@ -84,15 +84,15 @@ public class DAPWallet implements AutoCloseable {
     }
 
 
-    public DAPWalletAddress getAddress(long netId) {
+    public DAPWalletAddress getAddress(DAPNetID netId) {
         if (isClosed) {
             throw new IllegalStateException("Wallet is closed");
         }
-        long addressHandle = getAddress(nativeHandle, netId);
+        long addressHandle = getAddress(nativeHandle, netId.getNativeNetId());
         if (addressHandle == 0) {
             throw new RuntimeException("Failed to get wallet address for network ID: " + netId);
         }
-        return new DAPWalletAddress(addressHandle);
+        return new DAPWalletAddress(addressHandle, netId);
     }
 
     public int getCertsNumber() {
