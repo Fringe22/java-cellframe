@@ -4,7 +4,7 @@ import net.cellframe.sdk.utils.NativeLibraryLoader;
 import java.lang.ref.Cleaner;
 import java.io.File;
 import net.cellframe.sdk.wallet.DAPNetID;
-public class DAPWalletAddress implements AutoCloseable {
+public class DAPWalletAddress {
     private static final Cleaner cleaner = Cleaner.create();
     
     static {
@@ -38,7 +38,6 @@ public class DAPWalletAddress implements AutoCloseable {
         public void run() {
             if (nativeHandle != 0) {
                 close(nativeHandle);
-                System.out.println("DAPWalletAddress cleaned up by Cleaner");
             }
         }
     }
@@ -49,14 +48,5 @@ public class DAPWalletAddress implements AutoCloseable {
 
     public String toString() {
         return toStringNative(nativeHandle);
-    }
-
-    @Override
-    public void close() {
-        if (!isClosed) {
-            cleanable.clean();
-            isClosed = true;
-            System.out.println("DAPWalletAddress closed");
-        }
     }
 }

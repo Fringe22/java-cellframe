@@ -8,7 +8,7 @@ import java.lang.ref.Cleaner;
 import java.io.File;
 import java.nio.file.Path;
 
-public class DAPWallet implements AutoCloseable {
+public class DAPWallet {
     private static final Cleaner cleaner = Cleaner.create();
     
     static {
@@ -64,7 +64,7 @@ public class DAPWallet implements AutoCloseable {
     }
 
 
-    public static DAPWallet create(Path path, String name, DAPWalletType signType,  String seed, String password) // not supported for now, boolean useVersion0) {
+    public static DAPWallet create(Path path, String name, DAPWalletType signType, String password, String seed) // not supported for now, boolean useVersion0) {
     {
         long handle = createNative(path.toAbsolutePath().toString(), name, signType.getValue(), seed, password, false, false);
         
@@ -113,11 +113,4 @@ public class DAPWallet implements AutoCloseable {
         return DAPEncKey.fromNativeHandle(encKeyHandle);
     }
 
-    @Override
-    public void close() {
-        if (!isClosed) {
-            cleanable.clean();
-            isClosed = true;
-        }
-    }
 }

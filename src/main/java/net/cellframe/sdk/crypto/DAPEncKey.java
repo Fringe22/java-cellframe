@@ -3,7 +3,7 @@ package net.cellframe.sdk.crypto;
 import net.cellframe.sdk.utils.NativeLibraryLoader;
 import java.lang.ref.Cleaner;
 
-public class DAPEncKey implements AutoCloseable {
+public class DAPEncKey {
     private static final Cleaner cleaner = Cleaner.create();
     
     static {
@@ -59,12 +59,5 @@ public class DAPEncKey implements AutoCloseable {
     public DAPEncKeyType getType() {
         return DAPEncKeyType.fromCode(nativeGetType(nativeHandle));
     }
-    
-    @Override
-    public void close() {
-        if (!isClosed) {
-            cleanable.clean();
-            isClosed = true;
-        }
-    }
+
 }

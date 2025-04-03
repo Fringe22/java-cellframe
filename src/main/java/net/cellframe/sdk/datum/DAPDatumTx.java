@@ -3,7 +3,7 @@ package net.cellframe.sdk.datum;
 import net.cellframe.sdk.utils.NativeLibraryLoader;
 import java.lang.ref.Cleaner;
 
-public class DAPDatumTx implements AutoCloseable {
+public class DAPDatumTx  {
     private static final Cleaner cleaner = Cleaner.create();
     
     static {
@@ -69,12 +69,5 @@ public class DAPDatumTx implements AutoCloseable {
         }
         return new DAPDatumTx(res);
     }
-    
-    @Override
-    public void close() {
-        if (!isClosed) {
-            cleanable.clean();
-            isClosed = true;
-        }
-    }
+ 
 }

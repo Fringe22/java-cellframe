@@ -139,11 +139,11 @@ public class SignTool {
             }
             // Convert hex network ID to long
             
-            try (DAPWallet wallet = DAPWallet.fromFile(new File(walletPath), options.get("password"))) {
-                DAPWalletAddress address = wallet.getAddress(DAPNetID.fromHex(netIdHex));
-                System.out.println(address.toString());
-            }
-
+            DAPWallet wallet = DAPWallet.fromFile(new File(walletPath), options.get("password"));
+        
+            DAPWalletAddress address = wallet.getAddress(DAPNetID.fromHex(netIdHex));
+            System.out.println("Address: " + address.toString());
+           
         } catch (Exception e) {
             System.err.println("Error getting address: " + e.getMessage());
             e.printStackTrace();
