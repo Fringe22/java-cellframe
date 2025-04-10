@@ -8,7 +8,7 @@
 #include "dap_chain_net.h"
 #include "dap_chain_datum_tx.h"
 
-JNIEXPORT jlong JNICALL Java_cellframe_signer_Signer_signDatumTx
+JNIEXPORT jlong JNICALL Java_cellframe_crypto_Signer_signDatumTx
   (JNIEnv *env, jobject obj, jlong datumPtr, jlong encKeyPtr, jintArray outerr) {
     dap_chain_datum_tx_t *datum = (dap_chain_datum_tx_t *)datumPtr;
     dap_enc_key_t *encKey = (dap_enc_key_t *)encKeyPtr;
