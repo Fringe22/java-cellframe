@@ -2,7 +2,7 @@ plugins {
     `java-library`
 }
 
-group = "org.demlabs"
+group = "net.cellframe"
 version = "1.0-0"
 
 repositories {
@@ -285,7 +285,7 @@ tasks.register<Copy>("copyNativeLibs") {
 tasks.named<Jar>("jar") {
     manifest {
         attributes(
-            "Main-Class" to "net.cellframe.sdk.SignTool"
+            "Main-Class" to "cellframe.SignTool"
         )
     }
 

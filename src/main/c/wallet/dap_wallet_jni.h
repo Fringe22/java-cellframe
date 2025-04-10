@@ -7,22 +7,22 @@
 extern "C" {
 #endif
 
-JNIEXPORT jlong JNICALL Java_net_demlabs_cellframe_wallet_DapWallet_openFile
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_openFile
   (JNIEnv *env, jclass clazz, jstring fileName, jstring password, jintArray outStat);
 
-JNIEXPORT void JNICALL Java_net_demlabs_cellframe_wallet_DapWallet_close
+JNIEXPORT void JNICALL Java_cellframe_wallet_Wallet_close
   (JNIEnv *env, jclass clazz, jlong walletPtr);
 
-JNIEXPORT jsize JNICALL Java_net_demlabs_cellframe_wallet_DapWallet_getCertsNumber
+JNIEXPORT jsize JNICALL Java_cellframe_wallet_Wallet_getCertsNumber
   (JNIEnv *env, jclass clazz, jlong walletPtr);
 
-JNIEXPORT jlong JNICALL Java_net_demlabs_cellframe_wallet_DapWallet_getAddress
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_getAddress
   (JNIEnv *env, jclass clazz, jlong walletPtr, jlong netId);
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_createNative
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_createNative
   (JNIEnv *env, jclass clazz, jstring path, jstring name,  jstring signType, jstring seed, jstring password, jboolean useSha2, jboolean useVersion0);
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_getEncKey
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_getEncKey
   (JNIEnv *env, jclass clazz, jlong walletPtr);
 
 #ifdef __cplusplus

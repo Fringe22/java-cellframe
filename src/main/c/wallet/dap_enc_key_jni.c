@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include "utils.h"
 
-JNIEXPORT void JNICALL Java_net_cellframe_sdk_crypto_DAPEncKey_close
+JNIEXPORT void JNICALL Java_cellframe_crypto_EncKey_close
   (JNIEnv *env, jobject obj, jlong encKeyPtr) {
     if (!encKeyPtr) {
         return;
@@ -18,7 +18,7 @@ JNIEXPORT void JNICALL Java_net_cellframe_sdk_crypto_DAPEncKey_close
     dap_enc_key_delete(encKey);
 }
 
-JNIEXPORT int JNICALL Java_net_cellframe_sdk_crypto_DAPEncKey_nativeGetType
+JNIEXPORT int JNICALL Java_cellframe_crypto_EncKey_nativeGetType
   (JNIEnv *env, jobject obj, jlong encKeyPtr) {
     if (!encKeyPtr) {
         return -1;
@@ -27,7 +27,7 @@ JNIEXPORT int JNICALL Java_net_cellframe_sdk_crypto_DAPEncKey_nativeGetType
     return encKey->type;
 }
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_crypto_DAPEncKey_createFromSeed
+JNIEXPORT jlong JNICALL Java_cellframe_crypto_EncKey_createFromSeed
   (JNIEnv *env, jobject obj, jint signType, jstring seed) {
     if (!seed) {
         return 0;

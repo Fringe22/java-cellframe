@@ -7,13 +7,13 @@
 
 
 
-JNIEXPORT void JNICALL Java_net_cellframe_sdk_datum_DAPDatumTx_close
+JNIEXPORT void JNICALL Java_cellframe_datum_Tx_close
   (JNIEnv *env, jobject obj, jlong nativeHandle) {
     dap_chain_datum_tx_t *datumTx = (dap_chain_datum_tx_t *)nativeHandle;
     dap_chain_datum_tx_delete(datumTx);
 }  
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_datum_DAPDatumTx_fromJSON
+JNIEXPORT jlong JNICALL Java_cellframe_datum_Tx_fromJSON
   (JNIEnv *env, jobject obj, jstring json, jobjectArray outerr) {
     const char *jsonStr = (*env)->GetStringUTFChars(env, json, NULL);
 
@@ -45,7 +45,7 @@ JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_datum_DAPDatumTx_fromJSON
     return (jlong)datumTx;
 }
 
-JNIEXPORT jstring JNICALL Java_net_cellframe_sdk_datum_DAPDatumTx_toJSON
+JNIEXPORT jstring JNICALL Java_cellframe_datum_Tx_toJSON
   (JNIEnv *env, jobject obj, jlong nativeHandle, jobjectArray outerr) {
     dap_chain_datum_tx_t *datumTx = (dap_chain_datum_tx_t *)nativeHandle;
 

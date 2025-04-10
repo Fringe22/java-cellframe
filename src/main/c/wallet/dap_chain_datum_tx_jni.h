@@ -7,13 +7,13 @@
 extern "C" {
 #endif
 
-JNIEXPORT void JNICALL Java_net_cellframe_sdk_datum_DAPDatumTx_close
+JNIEXPORT void JNICALL Java_cellframe_datum_Tx_close
   (JNIEnv *env, jobject obj, jlong nativeHandle);
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_datum_DAPDatumTx_fromJSON
+JNIEXPORT jlong JNICALL Java_cellframe_datum_Tx_fromJSON
   (JNIEnv *env, jobject obj, jstring json, jobjectArray outerr);
 
-JNIEXPORT jstring JNICALL Java_net_cellframe_sdk_datum_DAPDatumTx_toJSON
+JNIEXPORT jstring JNICALL Java_cellframe_datum_Tx_toJSON
   (JNIEnv *env, jobject obj, jlong nativeHandle, jobjectArray outerr);
 
 #ifdef __cplusplus

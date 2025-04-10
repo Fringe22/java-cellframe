@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdio.h>
 
-JNIEXPORT jstring JNICALL Java_net_cellframe_sdk_wallet_DAPWalletAddress_toStringNative
+JNIEXPORT jstring JNICALL Java_cellframe_wallet_WalletAddress_toStringNative
   (JNIEnv *env, jobject obj, jlong addressPtr) {
     
     dap_chain_addr_t *addr = (dap_chain_addr_t *)addressPtr;

@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_signer_DAPSigner_signDatumTx
+JNIEXPORT jlong JNICALL Java_cellframe_signer_Signer_signDatumTx
   (JNIEnv *env, jobject obj, jlong datumPtr, jlong encKeyPtr, jintArray outerr);
 
 #ifdef __cplusplus

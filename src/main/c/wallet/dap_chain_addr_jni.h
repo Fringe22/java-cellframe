@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 // JNI wrapper for dap_chain_addr_to_str
-JNIEXPORT jstring JNICALL Java_net_cellframe_sdk_wallet_DAPWalletAddress_toStringNative
+JNIEXPORT jstring JNICALL Java_cellframe_wallet_WalletAddress_toStringNative
   (JNIEnv *env, jobject obj, jlong addressPtr);
 
 #ifdef __cplusplus

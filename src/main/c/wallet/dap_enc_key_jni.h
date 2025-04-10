@@ -7,13 +7,13 @@
 extern "C" {
 #endif
 
-JNIEXPORT void JNICALL Java_net_cellframe_sdk_crypto_DAPEncKey_close
+JNIEXPORT void JNICALL Java_cellframe_crypto_EncKey_close
   (JNIEnv *env, jobject obj, jlong encKeyPtr);
 
-JNIEXPORT int JNICALL Java_net_cellframe_sdk_crypto_DAPEncKey_nativeGetType
+JNIEXPORT int JNICALL Java_cellframe_crypto_EncKey_nativeGetType
   (JNIEnv *env, jobject obj, jlong encKeyPtr);
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_crypto_DAPEncKey_createFromSeed
+JNIEXPORT jlong JNICALL Java_cellframe_crypto_EncKey_createFromSeed
   (JNIEnv *env, jobject obj, jint signType, jstring seed);
 
 #ifdef __cplusplus

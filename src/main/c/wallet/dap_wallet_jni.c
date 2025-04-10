@@ -22,7 +22,7 @@
 
 
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_openFile
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_openFile
   (JNIEnv *env, jclass clazz, jstring fileName, jstring password, jintArray outStat) {
     const char *fileNameStr = (*env)->GetStringUTFChars(env, fileName, NULL);
     const char *passwordStr = password ? (*env)->GetStringUTFChars(env, password, NULL) : NULL;
@@ -56,14 +56,14 @@ JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_openFile
     return (jlong)wallet;
 }
 
-JNIEXPORT void JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_close
+JNIEXPORT void JNICALL Java_cellframe_wallet_Wallet_close
   (JNIEnv *env, jclass clazz, jlong walletPtr) {
     if (walletPtr) {
         dap_chain_wallet_close((dap_chain_wallet_t *)walletPtr);
     }
 }
 
-JNIEXPORT jsize JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_getCertsNumber
+JNIEXPORT jsize JNICALL Java_cellframe_wallet_Wallet_getCertsNumber
   (JNIEnv *env, jclass clazz, jlong walletPtr) {
     if (!walletPtr) {
         return -1;
@@ -72,7 +72,7 @@ JNIEXPORT jsize JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_getCertsNumber
     return num;
 }
 
-JNIEXPORT void JNICALL Java_net_cellframe_sdk_wallet_DAPWalletAddress_close
+JNIEXPORT void JNICALL Java_cellframe_wallet_WalletAddress_close
   (JNIEnv *env, jclass clazz, jlong addressPtr) {
     if (addressPtr) {
         dap_chain_addr_t *addr = (dap_chain_addr_t *)addressPtr;
@@ -80,7 +80,7 @@ JNIEXPORT void JNICALL Java_net_cellframe_sdk_wallet_DAPWalletAddress_close
     }
 }
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_getAddress
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_getAddress
   (JNIEnv *env, jclass clazz, jlong walletPtr, jlong netId) {
     
     if (!walletPtr) {
@@ -98,7 +98,7 @@ JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_getAddress
 
 
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_createNative
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_createNative
   (JNIEnv *env, jclass clazz, jstring path, jstring name, jstring signType, jstring seed, jstring password, jboolean useSha2, jboolean useVersion0) {
     
     const char *pathStr = path ? (*env)->GetStringUTFChars(env, path, NULL) : "./";
@@ -133,7 +133,7 @@ JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_createNative
 }
 
 
-JNIEXPORT jlong JNICALL Java_net_cellframe_sdk_wallet_DAPWallet_getEncKey
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_getEncKey
   (JNIEnv *env, jclass clazz, jlong walletPtr) {
     if (!walletPtr) {
         return 0;
