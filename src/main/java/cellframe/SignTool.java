@@ -4,7 +4,7 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 
-import cellframe.crypto.EncKey;;
+import cellframe.crypto.EncKey;
 import cellframe.datum.Tx;
 import cellframe.crypto.Signer;
 import cellframe.utils.Helpers;
