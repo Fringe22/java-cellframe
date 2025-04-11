@@ -1,0 +1,43 @@
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+
+stages:
+  - build
+  - package
+
+.ci-polygon:
+  tags:
+    - ci-polygon
+
+.build:
+  extends: .ci-polygon
+  stage: build
+  timeout: 1 hours 
+  dependencies: []
+  before_script:  
+
+
+.package:
+  extends: .ci-polygon
+  stage: package
+  dependencies: []
+  allow_failure: true
+
+amd64:debian:build:
+  extends: .build
+  image: demlabs/debian/amd64:java21
+  script:
+    - ./gradlew build
+  artifacts:
+    paths:
+      - build/libs/*.jar
+    expire_in: 1 week
+
+amd64:debian:package:
+  extends: .package
+  image: demlabs/debian/amd64:java21
+  needs: ["amd64:debian:build"]
+  dependencies:
+    - amd64:debian:build
+  script:
+    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ build/libs/*.jar
