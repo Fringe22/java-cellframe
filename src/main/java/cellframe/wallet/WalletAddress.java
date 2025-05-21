@@ -4,6 +4,7 @@ import java.lang.ref.Cleaner;
 
 import cellframe.utils.NativeLibraryLoader;
 import cellframe.wallet.NetID;
+import cellframe.crypto.EncKey;
 
 import java.io.File;
 public class WalletAddress {
@@ -51,4 +52,11 @@ public class WalletAddress {
     public String toString() {
         return toStringNative(nativeHandle);
     }
+
+    public static WalletAddress fromEncKey(EncKey encKey, NetID netId) {
+        long nativeHandle = fromEncKeyNative(encKey.getNativeHandle(), netId.getNativeNetId());
+        return new WalletAddress(nativeHandle, netId);
+    }
+
+    private static native long fromEncKeyNative(long encKeyPtr, long netId);
 }
