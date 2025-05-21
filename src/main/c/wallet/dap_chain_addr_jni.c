@@ -16,3 +16,15 @@ JNIEXPORT jstring JNICALL Java_cellframe_wallet_WalletAddress_toStringNative
     
     return result;
 }
+
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_WalletAddress_fromEncKeyNative
+  (JNIEnv *env, jobject obj, jlong encKeyPtr, jlong netId) {
+    dap_enc_key_t *encKey = (dap_enc_key_t *)encKeyPtr;
+    dap_chain_addr_t *addr = DAP_NEW(dap_chain_addr_t);
+    dap_chain_net_id_t dapNetId = {.uint64 = netId};
+    if (dap_chain_addr_fill_from_key(addr, encKey, dapNetId) == 0) {
+        return (jlong)addr;
+    }
+    DAP_DELETE(addr);
+    return 0;
+}

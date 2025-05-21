@@ -37,13 +37,14 @@ JNIEXPORT jlong JNICALL Java_cellframe_crypto_EncKey_createFromSeed
         return 0;
     }
 
-    uint8_t seedHash[32];
-    if (!get_seed_hash(seedStr, NULL, false, seedHash)) {
+    uint8_t seed_hash[DAP_HASH_FAST_SIZE];
+    if (!get_seed_hash(seedStr, NULL, false, seed_hash)) {
         (*env)->ReleaseStringUTFChars(env, seed, seedStr);
         return 0;
     }   
 
-    dap_enc_key_t *encKey = dap_enc_key_new_generate(signType, seedHash, sizeof(seedHash), NULL, 0, 0);
+    dap_enc_key_t *encKey = dap_enc_key_new_generate(signType, NULL, 0, seed_hash, DAP_HASH_FAST_SIZE, 0);
+
     (*env)->ReleaseStringUTFChars(env, seed, seedStr);
     return (jlong)encKey;
 }

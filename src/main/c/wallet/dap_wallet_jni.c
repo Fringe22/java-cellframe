@@ -110,7 +110,7 @@ JNIEXPORT jlong JNICALL Java_cellframe_wallet_Wallet_createNative
     
     dap_chain_wallet_t *wallet = NULL;
     dap_sign_type_t sigType = dap_sign_type_from_str(signTypeStr);
-    
+
     if (!seedStr) {
         wallet = dap_chain_wallet_create(nameStr, pathStr, sigType, passwordStr);
     } else {

@@ -132,16 +132,22 @@ public class SignTool {
         try {
             String walletPath = options.get("wallet");
             String netIdHex = options.get("net-id");
+            String seed = options.get("seed");
             
-            if (walletPath == null || netIdHex == null) {
-                System.err.println("Error: Wallet path and network ID are required for get-addr command");
+            if ((walletPath == null && seed == null) || netIdHex == null) {
+                System.err.println("Error: Wallet path or seed and network ID are required for get-addr command");
                 return;
             }
-            // Convert hex network ID to long
-            
-            Wallet wallet = Wallet.fromFile(new File(walletPath), options.get("password"));
+  
+            WalletAddress address = null;
+            if (walletPath != null) {
+                Wallet wallet = Wallet.fromFile(new File(walletPath), options.get("password"));
+                address = wallet.getAddress(NetID.fromHex(netIdHex));
+            } else {
+                EncKey encKey = EncKey.fromSeed(EncKey.EncKeyType.SIG_DILITHIUM, seed);
+                address = WalletAddress.fromEncKey(encKey, NetID.fromHex(netIdHex));
+            }
         
-            WalletAddress address = wallet.getAddress(NetID.fromHex(netIdHex));
             System.out.println("Address: " + address.toString());
            
         } catch (Exception e) {
@@ -164,7 +170,7 @@ public class SignTool {
             }
 
             Wallet.WalletType signType = Wallet.WalletType.fromString(signTypeStr);
-            Wallet wallet = Wallet.create(Paths.get(walletPath), walletName, signType, seed, password);
+            Wallet wallet = Wallet.create(Paths.get(walletPath), walletName, signType, password, seed);
 
             System.out.println("Wallet created successfully: " + walletPath + walletName);
         } catch (Exception e) {

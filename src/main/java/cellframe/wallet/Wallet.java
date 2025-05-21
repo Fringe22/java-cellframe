@@ -89,7 +89,6 @@ public class Wallet {
         return new Wallet(handle);
     }
 
-
     public static Wallet create(Path path, String name, WalletType signType, String password, String seed) // not supported for now, boolean useVersion0) {
     {
         long handle = createNative(path.toAbsolutePath().toString(), name, signType.getValue(), seed, password, false, false);
@@ -106,9 +105,8 @@ public class Wallet {
     }
 
     public static Wallet create(Path path, String name, WalletType signType, String password) {
-        return create(path, name, signType, null, password);
+        return create(path, name, signType, password, null);
     }
-
 
     public WalletAddress getAddress(NetID netId) {
         if (isClosed) {

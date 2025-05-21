@@ -10,6 +10,9 @@ extern "C" {
 JNIEXPORT jstring JNICALL Java_cellframe_wallet_WalletAddress_toStringNative
   (JNIEnv *env, jobject obj, jlong addressPtr);
 
+JNIEXPORT jlong JNICALL Java_cellframe_wallet_WalletAddress_fromEncKeyNative
+  (JNIEnv *env, jobject obj, jlong encKeyPtr, jlong netId);
+
 #ifdef __cplusplus
 }
 #endif
