@@ -25,7 +25,7 @@ stages:
 
 amd64:debian:build:
   extends: .build
-  image: demlabs/debian/amd64:java21
+  image: demlabs/debian/amd64:java11
   script:
     - ./gradlew build
   artifacts:
