@@ -35,7 +35,7 @@ amd64:debian:build:
 
 amd64:debian:package:
   extends: .package
-  image: demlabs/debian/amd64:java21
+  image: demlabs/debian/amd64:java11
   needs: ["amd64:debian:build"]
   dependencies:
     - amd64:debian:build
