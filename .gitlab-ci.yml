@@ -1,6 +1,7 @@
 variables:
-  GIT_SUBMODULE_STRATEGY: recursive
-
+    GIT_SUBMODULE_STRATEGY: recursive
+    GIT_SUBMODULE_UPDATE_FLAGS: --force
+    
 stages:
   - build
   - package
@@ -12,32 +13,97 @@ stages:
 .build:
   extends: .ci-polygon
   stage: build
-  timeout: 1 hours 
-  dependencies: []
-  before_script:  
-
+  timeout: 1h
 
 .package:
   extends: .ci-polygon
   stage: package
-  dependencies: []
   allow_failure: true
 
+# Debian AMD64
 amd64:debian:build:
   extends: .build
   image: demlabs/debian/amd64:java11
   script:
-    - ./gradlew build
+    - ./gradlew clean build buildNative -Pplatform=linux --stacktrace --info
+    - java -jar build/libs/*.jar -z abc --get-addr --net-id 0x0001 || echo "JAR test failed"
+    - cp build/libs/*.jar build/libs/linux.jar
+    - javap -verbose -classpath build/libs/linux.jar cellframe.SignTool | grep "major version" || echo "javap failed"
+    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ build/libs/CellframeSDK*.jar
   artifacts:
     paths:
       - build/libs/*.jar
+      - build/libs/linux.jar
+      - build/resources/main/native/linux/amd64/*.so
     expire_in: 1 week
 
-amd64:debian:package:
+# Windows / MXE
+amd64:windows:build:
+  extends: .build
+  image: demlabs/windows/amd64:mxe
+  script:
+    - ./gradlew clean build buildNative -Pplatform=windows -Parch=amd64 --info
+  artifacts:
+    paths:
+      - build/libs/*.jar
+      - build/resources/main/native/windows/amd64/*.dll
+    expire_in: 1 week
+
+# macOS / iOS-like (darwin)
+any:macos:build:
+  extends: .build
+  tags:
+    - macos-native
+  script:
+    - export GRADLE_USER_HOME=$CI_PROJECT_DIR/build/.gradle-home
+    - export PATH=/opt/homebrew/bin:$PATH
+    - export JAVA_HOME=/opt/homebrew/Cellar/openjdk@17/17.0.15
+    - export PATH=$JAVA_HOME/bin:$PATH
+#    - brew install openjdk@17 || true
+#    - brew install cmake || true
+#    - rm -rf build
+#    - rm -rf cellframe-sdk/install
+    - ./gradlew build buildNative -Pplatform=darwin --stacktrace --info
+  artifacts:
+    paths:
+      - build/libs/*.jar
+      - build/resources/main/native/darwin/amd64/*.dylib
+    expire_in: 1 week
+
+# AGGREGATE *.jar
+assemble_native_jar:
   extends: .package
   image: demlabs/debian/amd64:java11
-  needs: ["amd64:debian:build"]
-  dependencies:
-    - amd64:debian:build
+  needs:
+    - job: amd64:debian:build
+      artifacts: true
+    - job: amd64:windows:build
+      artifacts: true
+    - job: any:macos:build
+      artifacts: true
   script:
-    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ build/libs/*.jar
+   - |
+    set -e
+    VERSION=$(./gradlew -q properties | grep "^version:" | sed "s/version: //" | tr -d "\r")
+    MULTI_JAR="CellframeSDK-${VERSION}-multi.jar"
+
+    mkdir -p jar-content/native/linux/amd64
+    mkdir -p jar-content/native/windows/amd64
+    mkdir -p jar-content/native/darwin/amd64
+    mkdir -p jar-content/native/darwin/aarch64
+
+    cp build/resources/main/native/linux/amd64/* jar-content/native/linux/amd64/
+    cp build/resources/main/native/windows/amd64/* jar-content/native/windows/amd64/
+    cp build/resources/main/native/darwin/amd64/* jar-content/native/darwin/amd64/
+    cp build/resources/main/native/darwin/amd64/libdap_wallet.darwin.amd64.dylib jar-content/native/darwin/aarch64/libdap_wallet.darwin.aarch64.dylib
+
+    cp build/libs/linux.jar "$MULTI_JAR"
+    jar uf "$MULTI_JAR" -C jar-content native
+
+    echo "Contents of final JAR:"
+    jar tf "$MULTI_JAR"
+
+    echo "Testing multi-platform JAR on linux:"
+    java -jar "$MULTI_JAR" -z abc --get-addr --net-id 0x0001 || echo "Multi-JAR execution failed"
+
+    /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ "$MULTI_JAR"
