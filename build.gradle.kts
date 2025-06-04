@@ -24,13 +24,20 @@ val forcedPlatform: String? = project.findProperty("platform") as String?
 val targetPlatform = forcedPlatform?.lowercase() ?: when {
     System.getProperty("os.name").lowercase().contains("windows") -> "windows"
     System.getProperty("os.name").lowercase().contains("mac") -> "darwin"
-    else -> "linux"
+    System.getProperty("os.name").lowercase().contains("linux") -> "linux"
+    else -> "android" // Default to android if not recognized (can be overridden)
 }
 val forcedArch: String? = project.findProperty("arch") as String?
-val targetArch = forcedArch ?: when {
-    forcedPlatform == "windows" -> "amd64"
-    System.getProperty("os.arch").contains("64") -> "amd64"
-    else -> "386"
+val targetArch = forcedArch ?: when (targetPlatform) {
+    "windows" -> "amd64"
+    "darwin" -> {
+        when (System.getProperty("os.arch")) {
+            "aarch64" -> "arm64"
+            else -> "x86_64"
+        }
+    }
+    "android" -> "arm64-v8a" // Default Android ABI
+    else -> "amd64" // Default for Linux and others
 }
 
 if (targetPlatform == "linux") {
@@ -42,7 +49,6 @@ if (targetPlatform == "linux") {
         targetCompatibility = JavaVersion.VERSION_11
     }
 }
-
 
 repositories {
     mavenCentral()
@@ -137,6 +143,35 @@ tasks.register<Exec>("cmakeSdk") {
         cmakeArgs.removeIf { it.contains("-march=core2") }
     }
 
+    if (targetPlatform == "android") {
+        val androidNdkRoot = System.getenv("ANDROID_NDK_ROOT")
+        if (androidNdkRoot == null) {
+            throw GradleException("ANDROID_NDK_ROOT environment variable is not set.")
+        }
+        val androidApi = project.findProperty("androidApi") as String? ?: "21" // Default Android API level
+        cmakeArgs.addAll(listOf(
+            "-DCMAKE_TOOLCHAIN_FILE=${androidNdkRoot}/build/cmake/android.toolchain.cmake",
+            "-DANDROID_NDK=$androidNdkRoot",
+            "-DANDROID_ABI=$targetArch",
+            "-DANDROID_NATIVE_API_LEVEL=$androidApi",
+            "-DANDROID_TOOLCHAIN=clang",
+            "-DANDROID_PLATFORM=android-$androidApi",
+            "-DANDROID_USE_LEGACY_TOOLCHAIN_FILE=OFF", // Try non-legacy toolchain
+            "-DANDROID_CPP_FEATURES=exceptions", // Explicitly enable C++ features
+            "-DANDROID_CPP_FEATURES=rtti", // Explicitly enable C++ features
+            "-DANDROID_STL=c++_static", // Explicitly set STL
+            "-G", "Ninja", // Use Ninja generator for Android
+            "-DDAP_CRYPTO_XKCP_PLAINC=ON" // Force plain-c implementation for Android
+        ))
+        // Add workaround only for armeabi-v7a
+        if (targetArch == "armeabi-v7a") {
+            cmakeArgs.addAll(listOf(
+                "-DCMAKE_C_FLAGS=-Dfseeko=fseek -Dftello=ftell",
+                "-DCMAKE_CXX_FLAGS=-Dfseeko=fseek -Dftello=ftell"
+            ))
+        }
+    }
+
     commandLine(cmakeArgs)
 }
 
@@ -197,9 +232,7 @@ tasks.register<Exec>("compileJNI") {
     }
 
     val compileCommand = mutableListOf<String>()
-
     if (targetPlatform == "windows") {
-        // Windows: with MXE
         val mxeTriple = "x86_64-w64-mingw32.static"
         compileCommand.add("$mxeRoot/usr/bin/$mxeTriple-gcc")
         environment("PATH", "$mxeRoot/usr/bin:${System.getenv("PATH")}")
@@ -216,8 +249,149 @@ tasks.register<Exec>("compileJNI") {
             "-shared",
             "-std=c11"
         ))
+    } else if (targetPlatform == "android") {
+        val androidNdkRoot = System.getenv("ANDROID_NDK_ROOT")
+        if (androidNdkRoot == null) {
+            throw GradleException("ANDROID_NDK_ROOT environment variable is not set.")
+        }
+        val androidApi = project.findProperty("androidApi") as String? ?: "21"
+        val toolchainPrefix = "$androidNdkRoot/toolchains/llvm/prebuilt/linux-x86_64/bin/"
+        val ndkCompiler = when (targetArch) {
+            "arm64-v8a" -> "${toolchainPrefix}aarch64-linux-android${androidApi}-clang"
+            "armeabi-v7a" -> "${toolchainPrefix}armv7a-linux-androideabi${androidApi}-clang"
+            "x86" -> "${toolchainPrefix}i686-linux-android${androidApi}-clang"
+            "x86_64" -> "${toolchainPrefix}x86_64-linux-android${androidApi}-clang"
+            else -> throw GradleException("Unsupported Android ABI: $targetArch")
+        }
+
+        compileCommand.add(ndkCompiler)
+        compileCommand.addAll(listOf(
+            "-shared",
+            "-fPIC",
+            "-std=c11",
+            "-nostdinc++",
+            "-I${sdkInstallDir}/include",
+            "-I${sdkInstallDir}/include/dap/core",
+            "-I${sdkInstallDir}/include/dap/crypto",
+            "-I${sdkInstallDir}/include/dap/crypto/XKCP",
+            "-I${sdkInstallDir}/include/dap/global_db",
+            "-I${sdkInstallDir}/include/dap/io",
+            "-I${sdkInstallDir}/include/dap/net",
+            "-I${sdkInstallDir}/include/dap/net/client",
+            "-I${sdkInstallDir}/include/dap/net/stream/stream",
+            "-I${sdkInstallDir}/include/dap/net/stream/session",
+            "-I${sdkInstallDir}/include/dap/net/stream/ch",
+            "-I${sdkInstallDir}/include/dap/net/link_manager",
+            "-I${sdkInstallDir}/include/dap/net/server/http_server",
+            "-I${sdkInstallDir}/include/dap/net/server/enc_server",
+            "-I${sdkInstallDir}/include/dap/plugin",
+            "-I${sdkInstallDir}/include/modules/wallet",
+            "-I${sdkInstallDir}/include/modules/common",
+            "-I${sdkInstallDir}/include/modules/chain",
+            "-I${sdkInstallDir}/include/modules/net",
+            "-I${sdkInstallDir}/include/modules/type/blocks",
+            "-I${sdkInstallDir}/include/json-c",
+            "-L${sdkInstallDir}/lib",
+            "-L${sdkInstallDir}/lib/modules/wallet",
+            "-L${sdkInstallDir}/lib/modules/common",
+            "-L${sdkInstallDir}/lib/modules/chain",
+            "-L${sdkInstallDir}/lib/modules/net",
+            "-L${sdkInstallDir}/lib/modules/consensus/esbocs",
+            "-L${sdkInstallDir}/lib/modules/type/blocks",
+            "-L${sdkInstallDir}/lib/dap/crypto",
+            "-L${sdkInstallDir}/lib/dap/core",
+            "-L${sdkInstallDir}/lib/dap/global_db",
+            "-L${sdkInstallDir}/lib/dap/io",
+            "-L${sdkInstallDir}/lib/dap/net/app-cli",
+            "-L${sdkInstallDir}/lib/dap/net/client",
+            "-L${sdkInstallDir}/lib/dap/net/link_manager",
+            "-L${sdkInstallDir}/lib/dap/net/server/cli_server",
+            "-L${sdkInstallDir}/lib/dap/net/server/enc_server",
+            "-L${sdkInstallDir}/lib/dap/net/server/http_server",
+            "-L${sdkInstallDir}/lib/dap/net/server/json_rpc",
+            "-L${sdkInstallDir}/lib/dap/net/server/json_rpc/rpc_core",
+            "-L${sdkInstallDir}/lib/dap/net/server/notify_server",
+            "-L${sdkInstallDir}/lib/dap/net/stream/ch",
+            "-L${sdkInstallDir}/lib/dap/net/stream/session",
+            "-L${sdkInstallDir}/lib/dap/net/stream/stream",
+            "-L${sdkInstallDir}/lib/dap/plugin",
+            "-L${sdkInstallDir}/lib/modules/channel/chain-net-srv",
+            "-L${sdkInstallDir}/lib/modules/channel/chain-net",
+            "-L${sdkInstallDir}/lib/modules/consensus/dag-poa",
+            "-L${sdkInstallDir}/lib/modules/consensus/none",
+            "-L${sdkInstallDir}/lib/modules/mempool",
+            "-L${sdkInstallDir}/lib/modules/mining",
+            "-L${sdkInstallDir}/lib/modules/net/srv",
+            "-L${sdkInstallDir}/lib/modules/service/bridge",
+            "-L${sdkInstallDir}/lib/modules/service/stake",
+            "-L${sdkInstallDir}/lib/modules/service/voting",
+            "-L${sdkInstallDir}/lib/modules/service/vpn",
+            "-L${sdkInstallDir}/lib/modules/service/xchange",
+            "-L${sdkInstallDir}/lib/modules/type/dag",
+            "-L${sdkInstallDir}/lib/dap/json-c/",
+            "-ldap_json-c",
+            when (targetArch) {
+                "arm64-v8a" -> "-ldap-XKCP-plainc"
+                "x86_64" -> "-ldap-XKCP-plainc-native"
+                else -> "-ldap-XKCP-plainc"
+            },
+            "-ldap_chain_wallet",
+            "-ldap_chain_mempool",
+            "-ldap_chain",
+            "-ldap_chain_common",
+            "-ldap_chain_net",
+            "-ldap_crypto_kyber512",
+            "-ldap_crypto",
+            "-ldap_core",
+            "-ldap_global_db",
+            "-ldap_io",
+            "-ldap_app_cli",
+            "-ldap_client",
+            "-ldap_link_manager",
+            "-ldap_cli_server",
+            "-ldap_enc_server",
+            "-ldap_http_server",
+            "-ldap_json_rpc",
+            "-ldap_json_rpc_core",
+            "-ldap_notify_srv",
+            "-ldap_stream_ch",
+            "-ldap_session",
+            "-ldap_stream",
+            "-ldap_plugin",
+            "-ldap_stream_ch_chain_net_srv",
+            "-ldap_stream_ch_chain_net",
+            "-ldap_chain_cs_dag_poa",
+            "-ldap_chain_cs_none",
+            "-ldap_chain_crypto",
+            "-ldap_chain_net_srv",
+            "-ldap_chain_net_srv_bridge",
+            "-ldap_chain_net_srv_stake",
+            "-ldap_chain_net_srv_voting",
+            "-ldap_chain_net_srv_xchange",
+            "-ldap_chain_cs_dag",
+            "-ldap_chain_cs_blocks",
+            "-ldap_chain_cs_esbocs",
+            "-lmaxminddb",
+            "-llog", // Link against Android log library
+            "-landroid",
+            "-lc", // Link with C standard library
+            "-lm", // Link with math library
+            "-include", "stddef.h", // Ensure size_t is defined
+            "-include", "sys/types.h", // Include sys/types.h for size_t and other types
+            "-include", "sys/socket.h", // Include sys/socket.h for sockaddr_storage
+            "-include", "poll.h", // Include poll.h for poll related definitions
+            "-DDAP_OS_ANDROID=1",
+            "-DDAP_EVENTS_CAPS_EPOLL=1",
+            "-DDAP_OS_LINUX=1" // Explicitly define DAP_OS_LINUX for Android
+        ))
+        // Add workaround only for armeabi-v7a
+        if (targetArch == "armeabi-v7a") {
+            compileCommand.addAll(listOf(
+                "-Dfseeko=fseek",
+                "-Dftello=ftell"
+            ))
+        }
     } else {
-        // Linux/Darwin: native compilation
         compileCommand.add("gcc")
         val hostJniInclude = "$javaHome/include"
         val hostJniPlatformInclude = "$javaHome/include/$targetPlatform"
@@ -227,12 +401,10 @@ tasks.register<Exec>("compileJNI") {
             "-shared",
             "-std=c11"
         ))
-        // Add architecture flag for Darwin arm64
         if (targetPlatform == "darwin" && targetArch == "arm64") {
             compileCommand.add("-arch")
             compileCommand.add("arm64")
-             // Conditional linking for Darwin arm64
-             compileCommand.addAll(listOf(
+            compileCommand.addAll(listOf(
                 "-ldap_core",
                 "-ldap-XKCP-plainc-fat-native",
                 "-ldap_crypto",
@@ -274,10 +446,10 @@ tasks.register<Exec>("compileJNI") {
                 "-ldap_chain_cs_dag",
                 "-ldap_chain_wallet"
             ))
-        } else { // Linux and other Darwin architectures
-             compileCommand.addAll(listOf(
+        } else {
+            compileCommand.addAll(listOf(
                 "-ldap_json-c",
-                "-ldap-XKCP-plainc-native",
+                "-ldap-XKCP-plainc-native", // Restored for Linux
                 "-ldap_chain_wallet",
                 "-ldap_chain_mempool",
                 "-ldap_chain",
@@ -322,6 +494,183 @@ tasks.register<Exec>("compileJNI") {
     compileCommand.addAll(dapOsFlags)
     if (targetPlatform == "linux") {
         compileCommand.addAll(listOf("-pthread", "-D_GNU_SOURCE"))
+        compileCommand.addAll(listOf(
+            "-Wl,-rpath,${sdkInstallDir}/lib",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/wallet",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/common",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/chain",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/net",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/consensus/esbocs",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/type/blocks",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/crypto",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/core",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/global_db",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/io",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/app-cli",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/client",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/link_manager",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/cli_server",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/enc_server",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/http_server",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/json_rpc",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/json_rpc/rpc_core",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/notify_server",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/stream/ch",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/stream/session",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/stream/stream",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/plugin",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/channel/chain-net-srv",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/channel/chain-net",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/consensus/dag-poa",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/consensus/none",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/mempool",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/mining",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/net/srv",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/bridge",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/stake",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/voting",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/vpn",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/xchange",
+            "-Wl,-rpath,${sdkInstallDir}/lib/modules/type/dag",
+            "-Wl,-rpath,${sdkInstallDir}/lib/dap/json-c/"
+        ))
+        compileCommand.add("-Wl,--whole-archive")
+        compileCommand.addAll(listOf(
+            "-ldap_core",
+            "-ldap-XKCP-plainc-native", // Restored for Linux
+            "-ldap_crypto",
+            "-ldap_crypto_kyber512",
+            "-ldap_global_db",
+            "-ldap_io",
+            "-ldap_app_cli",
+            "-ldap_client",
+            "-ldap_link_manager",
+            "-ldap_cli_server",
+            "-ldap_enc_server",
+            "-ldap_http_server",
+            "-ldap_json_rpc",
+            "-ldap_json_rpc_core",
+            "-ldap_notify_srv",
+            "-ldap_stream_ch",
+            "-ldap_session",
+            "-ldap_stream",
+            "-ldap_plugin",
+            "-ldap_json-c",
+            "-ldap_chain",
+            "-ldap_stream_ch_chain_net_srv",
+            "-ldap_stream_ch_chain_net",
+            "-ldap_chain_common",
+            "-ldap_chain_cs_dag_poa",
+            "-ldap_chain_cs_esbocs",
+            "-ldap_chain_cs_none",
+            "-ldap_chain_mempool",
+            "-ldap_chain_crypto",
+            "-ldap_chain_net",
+            "-lmaxminddb",
+            "-ldap_chain_net_srv",
+            "-ldap_chain_net_srv_bridge",
+            "-ldap_chain_net_srv_stake",
+            "-ldap_chain_net_srv_voting",
+            "-ldap_chain_net_srv_vpn",
+            "-ldap_chain_net_srv_xchange",
+            "-ldap_chain_cs_blocks",
+            "-ldap_chain_cs_dag",
+            "-ldap_chain_wallet"
+        ))
+        compileCommand.add("-Wl,--no-whole-archive")
+    } else if (targetPlatform == "windows") {
+        compileCommand.add("-static-libgcc")
+        compileCommand.add("-static")
+        compileCommand.add("-Wl,--whole-archive")
+        compileCommand.addAll(listOf(
+            "-ldap_json-c",
+            "-ldap-XKCP-plainc-native", // added for Windows
+            "-ldap_chain_wallet",
+            "-ldap_chain_mempool",
+            "-ldap_chain",
+            "-ldap_chain_common",
+            "-ldap_chain_net",
+            "-ldap_crypto_kyber512",
+            "-ldap_crypto",
+            "-ldap_core",
+            "-ldap_global_db",
+            "-ldap_io",
+            "-ldap_app_cli",
+            "-ldap_client",
+            "-ldap_link_manager",
+            "-ldap_cli_server",
+            "-ldap_enc_server",
+            "-ldap_http_server",
+            "-ldap_json_rpc",
+            "-ldap_json_rpc_core",
+            "-ldap_notify_srv",
+            "-ldap_stream_ch",
+            "-ldap_session",
+            "-ldap_stream",
+            "-ldap_plugin",
+            "-ldap_stream_ch_chain_net_srv",
+            "-ldap_stream_ch_chain_net",
+            "-ldap_chain_cs_dag_poa",
+            "-ldap_chain_cs_none",
+            "-ldap_chain_crypto",
+            "-ldap_chain_net_srv",
+            "-ldap_chain_net_srv_bridge",
+            "-ldap_chain_net_srv_stake",
+            "-ldap_chain_net_srv_voting",
+            "-ldap_chain_net_srv_xchange",
+            "-ldap_chain_cs_dag",
+            "-ldap_chain_cs_blocks",
+            "-ldap_chain_cs_esbocs",
+            "-lmaxminddb"
+        ))
+        compileCommand.add("-Wl,--no-whole-archive")
+        compileCommand.addAll(listOf(
+            "-lws2_32",
+            "-lntdll",
+            "-lpsapi",
+            "-lm"
+        ))
+    } else {
+        compileCommand.addAll(listOf(
+            "-ldap_json-c",
+            "-ldap_chain_wallet",
+            "-ldap_chain_mempool",
+            "-ldap_chain",
+            "-ldap_chain_common",
+            "-ldap_chain_net",
+            "-ldap_crypto_kyber512",
+            "-ldap_crypto",
+            "-ldap_core",
+            "-ldap_global_db",
+            "-ldap_io",
+            "-ldap_app_cli",
+            "-ldap_client",
+            "-ldap_link_manager",
+            "-ldap_cli_server",
+            "-ldap_enc_server",
+            "-ldap_http_server",
+            "-ldap_json_rpc",
+            "-ldap_json_rpc_core",
+            "-ldap_notify_srv",
+            "-ldap_stream_ch",
+            "-ldap_session",
+            "-ldap_stream",
+            "-ldap_plugin",
+            "-ldap_stream_ch_chain_net_srv",
+            "-ldap_stream_ch_chain_net",
+            "-ldap_chain_cs_dag_poa",
+            "-ldap_chain_cs_none",
+            "-ldap_chain_crypto",
+            "-ldap_chain_net_srv",
+            "-ldap_chain_net_srv_bridge",
+            "-ldap_chain_net_srv_stake",
+            "-ldap_chain_net_srv_voting",
+            "-ldap_chain_net_srv_xchange",
+            "-ldap_chain_cs_dag",
+            "-ldap_chain_cs_blocks",
+            "-ldap_chain_cs_esbocs",
+            "-lmaxminddb"
+        ))
     }
 
     compileCommand.addAll(listOf(
@@ -388,191 +737,8 @@ tasks.register<Exec>("compileJNI") {
         "-L${sdkInstallDir}/lib/dap/json-c/"
     ))
 
-    // Add platform-specific includes
     if (targetPlatform == "windows") {
         compileCommand.add("-I${sdkInstallDir}/include/dap/core/win32")
-    }
-
-    // Add rpath flags for Linux
-    if (targetPlatform == "linux") {
-        compileCommand.addAll(listOf(
-            "-Wl,-rpath,${sdkInstallDir}/lib",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/wallet",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/common",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/chain",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/net",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/consensus/esbocs",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/type/blocks",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/crypto",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/core",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/global_db",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/io",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/app-cli",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/client",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/link_manager",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/cli_server",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/enc_server",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/http_server",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/json_rpc",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/json_rpc/rpc_core",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/server/notify_server",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/stream/ch",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/stream/session",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/net/stream/stream",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/plugin",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/channel/chain-net-srv",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/channel/chain-net",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/consensus/dag-poa",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/consensus/none",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/mempool",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/mining",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/net/srv",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/bridge",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/stake",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/voting",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/vpn",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/service/xchange",
-            "-Wl,-rpath,${sdkInstallDir}/lib/modules/type/dag",
-            "-Wl,-rpath,${sdkInstallDir}/lib/dap/json-c/"
-        ))
-        compileCommand.add("-Wl,--whole-archive")
-        compileCommand.addAll(listOf(
-            "-ldap_core",
-            "-ldap-XKCP-plainc-native",
-            "-ldap_crypto",
-            "-ldap_crypto_kyber512",
-            "-ldap_global_db",
-            "-ldap_io",
-            "-ldap_app_cli",
-            "-ldap_client",
-            "-ldap_link_manager",
-            "-ldap_cli_server",
-            "-ldap_enc_server",
-            "-ldap_http_server",
-            "-ldap_json_rpc",
-            "-ldap_json_rpc_core",
-            "-ldap_notify_srv",
-            "-ldap_stream_ch",
-            "-ldap_session",
-            "-ldap_stream",
-            "-ldap_plugin",
-            "-ldap_json-c",
-            "-ldap_chain",
-            "-ldap_stream_ch_chain_net_srv",
-            "-ldap_stream_ch_chain_net",
-            "-ldap_chain_common",
-            "-ldap_chain_cs_dag_poa",
-            "-ldap_chain_cs_esbocs",
-            "-ldap_chain_cs_none",
-            "-ldap_chain_mempool",
-            "-ldap_chain_crypto",
-            "-ldap_chain_net",
-            "-lmaxminddb",
-            "-ldap_chain_net_srv",
-            "-ldap_chain_net_srv_bridge",
-            "-ldap_chain_net_srv_stake",
-            "-ldap_chain_net_srv_voting",
-            "-ldap_chain_net_srv_vpn",
-            "-ldap_chain_net_srv_xchange",
-            "-ldap_chain_cs_blocks",
-            "-ldap_chain_cs_dag",
-            "-ldap_chain_wallet"
-        ))
-        compileCommand.add("-Wl,--no-whole-archive")
-    } else if (targetPlatform == "windows") {
-        compileCommand.add("-static-libgcc")
-        compileCommand.add("-static")
-        compileCommand.add("-Wl,--whole-archive")
-        compileCommand.addAll(listOf(
-            "-ldap_json-c",
-            "-ldap-XKCP-plainc-native",
-            "-ldap_chain_wallet",
-            "-ldap_chain_mempool",
-            "-ldap_chain",
-            "-ldap_chain_common",
-            "-ldap_chain_net",
-            "-ldap_crypto_kyber512",
-            "-ldap_crypto",
-            "-ldap_core",
-            "-ldap_global_db",
-            "-ldap_io",
-            "-ldap_app_cli",
-            "-ldap_client",
-            "-ldap_link_manager",
-            "-ldap_cli_server",
-            "-ldap_enc_server",
-            "-ldap_http_server",
-            "-ldap_json_rpc",
-            "-ldap_json_rpc_core",
-            "-ldap_notify_srv",
-            "-ldap_stream_ch",
-            "-ldap_session",
-            "-ldap_stream",
-            "-ldap_plugin",
-            "-ldap_stream_ch_chain_net_srv",
-            "-ldap_stream_ch_chain_net",
-            "-ldap_chain_cs_dag_poa",
-            "-ldap_chain_cs_none",
-            "-ldap_chain_crypto",
-            "-ldap_chain_net_srv",
-            "-ldap_chain_net_srv_bridge",
-            "-ldap_chain_net_srv_stake",
-            "-ldap_chain_net_srv_voting",
-            "-ldap_chain_net_srv_xchange",
-            "-ldap_chain_cs_dag",
-            "-ldap_chain_cs_blocks",
-            "-ldap_chain_cs_esbocs",
-            "-lmaxminddb"
-        ))
-        compileCommand.add("-Wl,--no-whole-archive")
-        compileCommand.addAll(listOf(
-            "-lws2_32",
-            "-lntdll",
-            "-lpsapi",
-            "-lm"
-        ))
-    } else {
-        compileCommand.addAll(listOf(
-            "-ldap_json-c",
-            "-ldap-XKCP-plainc-native",
-            "-ldap_chain_wallet",
-            "-ldap_chain_mempool",
-            "-ldap_chain",
-            "-ldap_chain_common",
-            "-ldap_chain_net",
-            "-ldap_crypto_kyber512",
-            "-ldap_crypto",
-            "-ldap_core",
-            "-ldap_global_db",
-            "-ldap_io",
-            "-ldap_app_cli",
-            "-ldap_client",
-            "-ldap_link_manager",
-            "-ldap_cli_server",
-            "-ldap_enc_server",
-            "-ldap_http_server",
-            "-ldap_json_rpc",
-            "-ldap_json_rpc_core",
-            "-ldap_notify_srv",
-            "-ldap_stream_ch",
-            "-ldap_session",
-            "-ldap_stream",
-            "-ldap_plugin",
-            "-ldap_stream_ch_chain_net_srv",
-            "-ldap_stream_ch_chain_net",
-            "-ldap_chain_cs_dag_poa",
-            "-ldap_chain_cs_none",
-            "-ldap_chain_crypto",
-            "-ldap_chain_net_srv",
-            "-ldap_chain_net_srv_bridge",
-            "-ldap_chain_net_srv_stake",
-            "-ldap_chain_net_srv_voting",
-            "-ldap_chain_net_srv_xchange",
-            "-ldap_chain_cs_dag",
-            "-ldap_chain_cs_blocks",
-            "-ldap_chain_cs_esbocs",
-            "-lmaxminddb"
-        ))
     }
 
     compileCommand.addAll(listOf(
@@ -603,6 +769,7 @@ tasks.register<Copy>("copyNativeLibs") {
                 "darwin" -> "libdap_wallet.$targetPlatform.$targetArch.dylib"
                 "linux" -> "libdap_wallet.$targetPlatform.$targetArch.so"
                 "windows" -> "libdap_wallet.$targetPlatform.$targetArch.dll"
+                "android" -> "libdap_wallet.so"
                 else -> it
             }
         }
@@ -618,4 +785,10 @@ tasks.register("buildNative") {
 
 tasks.named<ProcessResources>("processResources") {
     dependsOn("copyNativeLibs")
+}
+
+
+// Set UTF-8 encoding for Java compilation (for Windows, becuase  NativeLibraryLoader.java russian comments)
+tasks.named<JavaCompile>("compileJava") {
+    options.encoding = "UTF-8"
 }

@@ -1,7 +1,7 @@
 variables:
-    GIT_SUBMODULE_STRATEGY: recursive
-    GIT_SUBMODULE_UPDATE_FLAGS: --force
-    
+  GIT_SUBMODULE_STRATEGY: recursive
+  GIT_SUBMODULE_UPDATE_FLAGS: --force
+
 stages:
   - build
   - package
@@ -21,7 +21,7 @@ stages:
   allow_failure: true
 
 # Debian AMD64
-amd64:debian:build:
+debian:amd64:build:
   extends: .build
   image: demlabs/debian/amd64:java11
   script:
@@ -38,7 +38,7 @@ amd64:debian:build:
     expire_in: 1 week
 
 # Windows / MXE
-amd64:windows:build:
+windows:amd64:build:
   extends: .build
   image: demlabs/windows/amd64:mxe
   script:
@@ -50,7 +50,7 @@ amd64:windows:build:
     expire_in: 1 week
 
 # macOS / iOS-like (darwin)
-any:macos:build:
+darwin:arm64:build:
   extends: .build
   tags:
     - macos-native
@@ -67,7 +67,51 @@ any:macos:build:
   artifacts:
     paths:
       - build/libs/*.jar
-      - build/resources/main/native/darwin/amd64/*.dylib
+      - build/resources/main/native/darwin/arm64/*.dylib
+    expire_in: 1 week
+
+# Android
+android:x86_64:build:
+  extends: .build
+  image: demlabs/android/any:qt6
+  before_script:
+    - /opt/buildtools/prepare_environment.sh amd64-linux
+  script:
+    - export ANDROID_NDK_ROOT=/opt/android/ndk/26.1.10909125
+    - ./gradlew clean build -Pplatform=android -Parch=x86_64 --info
+  artifacts:
+    paths:
+      - build/resources/main/native/android/x86_64/
+      - build/libs/*.jar
+      - build/resources/main/native/android/x86_64/*.so
+    expire_in: 1 week
+
+android:arm64-v8a:build:
+  extends: .build
+  image: demlabs/android/any:qt6
+  before_script:
+    - /opt/buildtools/prepare_environment.sh amd64-linux
+  script:
+    - export ANDROID_NDK_ROOT=/opt/android/ndk/26.1.10909125
+    - ./gradlew clean build -Pplatform=android -Parch=arm64-v8a --info
+  artifacts:
+    paths:
+      - build/libs/*.jar
+      - build/resources/main/native/android/arm64-v8a/*.so
+    expire_in: 1 week
+
+android:armeabi-v7a:build:
+  extends: .build
+  image: demlabs/android/any:qt6
+  before_script:
+    - /opt/buildtools/prepare_environment.sh amd64-linux
+  script:
+    - export ANDROID_NDK_ROOT=/opt/android/ndk/26.1.10909125
+    - ./gradlew clean build -Pplatform=android -Parch=armeabi-v7a --info
+  artifacts:
+    paths:
+      - build/libs/*.jar
+      - build/resources/main/native/android/armeabi-v7a/*.so
     expire_in: 1 week
 
 # AGGREGATE *.jar
@@ -75,35 +119,45 @@ assemble_native_jar:
   extends: .package
   image: demlabs/debian/amd64:java11
   needs:
-    - job: amd64:debian:build
+    - job: debian:amd64:build
       artifacts: true
-    - job: amd64:windows:build
+    - job: windows:amd64:build
       artifacts: true
-    - job: any:macos:build
+    - job: darwin:arm64:build
       artifacts: true
+    - job: android:x86_64:build
+      artifacts: true 
+    - job: android:arm64-v8a:build
+      artifacts: true 
+    - job: android:armeabi-v7a:build
+      artifacts: true 
   script:
-   - |
-    set -e
-    VERSION=$(./gradlew -q properties | grep "^version:" | sed "s/version: //" | tr -d "\r")
-    MULTI_JAR="CellframeSDK-${VERSION}-multi.jar"
+    - |
+      set -e
+      VERSION=$(./gradlew -q properties | grep "^version:" | sed "s/version: //" | tr -d "\r")
+      MULTI_JAR="CellframeSDK-${VERSION}-multi.jar"
 
-    mkdir -p jar-content/native/linux/amd64
-    mkdir -p jar-content/native/windows/amd64
-    mkdir -p jar-content/native/darwin/amd64
-    mkdir -p jar-content/native/darwin/aarch64
+      mkdir -p jar-content/native/linux/amd64
+      mkdir -p jar-content/native/windows/amd64
+      mkdir -p jar-content/native/darwin/aarch64
+      mkdir -p jar-content/native/android/x86_64/
+      mkdir -p jar-content/native/android/arm64-v8a/
+      mkdir -p jar-content/native/android/armeabi-v7a/
 
-    cp build/resources/main/native/linux/amd64/* jar-content/native/linux/amd64/
-    cp build/resources/main/native/windows/amd64/* jar-content/native/windows/amd64/
-    cp build/resources/main/native/darwin/amd64/* jar-content/native/darwin/amd64/
-    cp build/resources/main/native/darwin/amd64/libdap_wallet.darwin.amd64.dylib jar-content/native/darwin/aarch64/libdap_wallet.darwin.aarch64.dylib
+      cp build/resources/main/native/linux/amd64/* jar-content/native/linux/amd64/
+      cp build/resources/main/native/windows/amd64/* jar-content/native/windows/amd64/
+      cp build/resources/main/native/android/x86_64/* jar-content/native/android/x86_64/
+      cp build/resources/main/native/android/arm64-v8a/* jar-content/native/android/arm64-v8a/
+      cp build/resources/main/native/android/armeabi-v7a/* jar-content/native/android/armeabi-v7a/
+      cp build/resources/main/native/darwin/arm64/libdap_wallet.darwin.arm64.dylib jar-content/native/darwin/aarch64/libdap_wallet.darwin.aarch64.dylib
 
-    cp build/libs/linux.jar "$MULTI_JAR"
-    jar uf "$MULTI_JAR" -C jar-content native
+      cp build/libs/linux.jar "$MULTI_JAR"
+      jar uf "$MULTI_JAR" -C jar-content native
 
-    echo "Contents of final JAR:"
-    jar tf "$MULTI_JAR"
+      echo "Contents of final JAR:"
+      jar tf "$MULTI_JAR"
 
-    echo "Testing multi-platform JAR on linux:"
-    java -jar "$MULTI_JAR" -z abc --get-addr --net-id 0x0001 || echo "Multi-JAR execution failed"
+      echo "Testing multi-platform JAR on linux:"
+      java -jar "$MULTI_JAR" -z abc --get-addr --net-id 0x0001 || echo "Multi-JAR execution failed"
 
-    /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ "$MULTI_JAR"
+      /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ "$MULTI_JAR"
