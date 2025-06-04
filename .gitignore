@@ -3,6 +3,7 @@ build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
+/src/main/c/wallet/libdap_wallet.*
 
 ### IntelliJ IDEA ###
 .idea/modules.xml
