@@ -136,7 +136,7 @@ android:armeabi-v7a:build:
     expire_in: 1 week
 
 # AGGREGATE *.jar
-assemble_native_jar:
+.assemble_native_jar:
   extends: .package
   image: demlabs/debian/amd64:java11
   needs:
@@ -206,7 +206,7 @@ assemble_native_jar_GLIBC_217:
     - |
       set -e
       VERSION=$(./gradlew -q properties | grep "^version:" | sed "s/version: //" | tr -d "\r")
-      MULTI_JAR="CellframeSDK-${VERSION}-multi-glibc217.jar"
+      MULTI_JAR="CellframeSDK-${VERSION}-multi.jar"
 
       mkdir -p jar-content/native/linux/amd64
       mkdir -p jar-content/native/windows/amd64
