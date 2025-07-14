@@ -1,7 +1,19 @@
-    #!/bin/bash
+#!/bin/bash
 
 # GLIBC Compatibility Testing Script
 set -e
+
+# Find the JAR file - prefer linux.jar, fallback to any jar
+if [ -f build/libs/linux.jar ]; then
+    JAR_FILE="build/libs/linux.jar"
+elif ls build/libs/*.jar 1> /dev/null 2>&1; then
+    JAR_FILE=$(ls build/libs/*.jar | head -1)
+else
+    echo "ERROR: No JAR file found in build/libs/"
+    exit 1
+fi
+
+echo "Using JAR file: $JAR_FILE"
 
 echo "=== GLIBC COMPATIBILITY ANALYSIS ==="
 echo "Build environment glibc version:"
@@ -11,7 +23,7 @@ echo ""
 echo "Extracting native library for analysis..."
 mkdir -p glibc-test
 cd glibc-test
-unzip -q ../build/libs/*.jar native/linux/amd64/libdap_wallet.linux.amd64.so
+unzip -q "../$JAR_FILE" native/linux/amd64/libdap_wallet.linux.amd64.so
 cd ..
 
 echo "=== LIBRARY GLIBC REQUIREMENTS ==="
@@ -40,11 +52,11 @@ echo ""
 
 echo "=== FUNCTIONALITY TESTING ==="
 echo "Testing wallet creation..."
-java -jar build/libs/*.jar -c -w test_wallet_ci -d /tmp/ -s sig_dil -z "test seed phrase for ci" || echo "Wallet creation test failed"
+java -jar "$JAR_FILE" -c -w test_wallet_ci -d /tmp/ -s sig_dil -z "test seed phrase for ci" || echo "Wallet creation test failed"
 echo ""
 
 echo "Testing help output..."
-java -jar build/libs/*.jar -h | head -5
+java -jar "$JAR_FILE" -h | head -5
 echo ""
 
 echo "=== COMPATIBILITY VERIFICATION ==="
@@ -69,8 +81,8 @@ fi
 echo ""
 
 echo "=== SUMMARY ==="
-echo "JAR file $(ls build/libs/*.jar)"
-echo "JAR size $(ls -lh build/libs/*.jar | awk '{print $5}')"
+echo "JAR file $JAR_FILE"
+echo "JAR size $(ls -lh "$JAR_FILE" | awk '{print $5}')"
 echo "Native library size $(ls -lh glibc-test/native/linux/amd64/libdap_wallet.linux.amd64.so | awk '{print $5}')"
 echo "Exported functions $(nm -D glibc-test/native/linux/amd64/libdap_wallet.linux.amd64.so | grep ' T ' | wc -l)"
 echo "GLIBC compatibility $MAX_GLIBC"
