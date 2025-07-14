@@ -187,7 +187,7 @@ android:armeabi-v7a:build:
 # AGGREGATE  with GLIBC 2.17 
 assemble_native_jar_GLIBC_217:
   extends: .package
-  when: manual
+  
   image: demlabs/debian/amd64:java11
   needs:
     - job: debian:amd64:glibc17:build
