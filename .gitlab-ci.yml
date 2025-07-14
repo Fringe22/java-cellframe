@@ -186,7 +186,7 @@ assemble_native_jar_GLIBC_217:
   when: manual
   image: demlabs/debian/amd64:java11
   needs:
-    - job: debian:amd64:build
+    - job: debian:amd64:glibc17:build
       artifacts: true
     - job: windows:amd64:build
       artifacts: true
@@ -202,7 +202,7 @@ assemble_native_jar_GLIBC_217:
     - |
       set -e
       VERSION=$(./gradlew -q properties | grep "^version:" | sed "s/version: //" | tr -d "\r")
-      MULTI_JAR="CellframeSDK-${VERSION}-multi.jar"
+      MULTI_JAR="CellframeSDK-${VERSION}-multi-glibc217.jar"
 
       mkdir -p jar-content/native/linux/amd64
       mkdir -p jar-content/native/windows/amd64
