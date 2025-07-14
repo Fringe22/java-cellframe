@@ -37,6 +37,23 @@ debian:amd64:build:
       - build/resources/main/native/linux/amd64/*.so
     expire_in: 1 week
 
+
+# Debian AMD64    GLIBC 2.17
+debian:amd64:glibc17:build:
+  extends: .build
+  image: demlabs/debian/amd64:glibc217
+  script:
+#    - ./gradlew clean build buildNative -Pplatform=linux --stacktrace --info
+    - ./gradlew clean build -b build.gradle.glibc217 --stacktrace
+    - java -jar build/libs/*.jar -z abc --get-addr --net-id 0x0001 || echo "JAR test failed"
+  artifacts:
+    paths:
+      - build/libs/*.jar
+      - build/libs/linux.jar
+      - build/resources/main/native/linux/amd64/*.so
+    expire_in: 1 week
+
+
 # Windows / MXE
 windows:amd64:build:
   extends: .build
