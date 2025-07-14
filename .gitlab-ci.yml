@@ -48,7 +48,7 @@ debian:amd64:glibc17:build:
     - java -jar build/libs/*.jar -z abc --get-addr --net-id 0x0001 || echo "JAR test failed"
     - cp build/libs/*.jar build/libs/linux.jar
     - javap -verbose -classpath build/libs/linux.jar cellframe.SignTool | grep "major version" || echo "javap failed"
-    - ./ci-test-glibc.sh
+    - bash ci-test-glibc.sh
 
   artifacts:
     paths:
