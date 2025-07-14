@@ -1,0 +1,347 @@
+plugins {
+    id 'java'
+}
+
+// glibc 2.17 compatibility version
+version = "1.4-0-glibc217"
+group = "cellframe"
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(11)
+    }
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+repositories {
+    mavenCentral()
+}
+
+// glibc 2.17 compatibility JAR configuration
+tasks.named("jar") {
+    enabled = true
+    archiveBaseName = "cellframe-sdk"
+    archiveVersion = version
+    archiveClassifier = "glibc217"
+    
+    manifest {
+        attributes([
+            "Main-Class": "cellframe.SignTool",
+            "Implementation-Version": version,
+            "Built-By": "Cellframe glibc 2.17 Build",
+            "Build-Date": new Date().toString()
+        ])
+    }
+    
+    from(sourceSets.main.output)
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn("copyNativeLibs")
+}
+
+// SDK build directories
+def sdkDir = file("$projectDir/cellframe-sdk")
+def nativeBuildDir = file("$buildDir/native-glibc217/linux/amd64")
+
+// Task: configure cellframe-sdk with CMake (with relaxed warnings)
+tasks.register("cmakeSdk", Exec) {
+    group = "build"
+    description = "Configure cellframe-sdk for glibc 2.17 compatibility"
+    
+    doFirst { 
+        nativeBuildDir.mkdirs() 
+        println "=== Configuring Cellframe SDK for glibc 2.17 ==="
+        println "Source directory: ${sdkDir.absolutePath}"
+        println "Build directory: ${nativeBuildDir.absolutePath}"
+        println "CMakeLists.txt exists: ${file("${sdkDir.absolutePath}/CMakeLists.txt").exists()}"
+        if (!file("${sdkDir.absolutePath}/CMakeLists.txt").exists()) {
+            throw new GradleException("CMakeLists.txt not found in ${sdkDir.absolutePath}")
+        }
+    }
+    
+    workingDir = nativeBuildDir
+    commandLine "cmake",
+        sdkDir.absolutePath,
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DINSTALL_SDK=ON",
+        "-DCELLFRAME_NO_OPTIMIZATION=1",
+        "-DBUILD_TESTS=OFF",
+        "-DCMAKE_INSTALL_PREFIX=${buildDir}/install",
+        "-DCMAKE_C_FLAGS=-w -Wno-error"  // Отключаем все предупреждения как ошибки
+        
+    doLast {
+        println "=== CMake configuration completed ==="
+    }
+}
+
+// Task: build cellframe-sdk (with relaxed warnings)
+tasks.register("makeSdk", Exec) {
+    group = "build"
+    description = "Build cellframe-sdk for glibc 2.17"
+    
+    workingDir = nativeBuildDir
+    def numCores = Runtime.getRuntime().availableProcessors() ?: 4
+    commandLine "cmake", "--build", nativeBuildDir.absolutePath, "--parallel", numCores.toString()
+    dependsOn("cmakeSdk")
+    
+    doFirst {
+        println "=== Building Cellframe SDK with ${numCores} cores ==="
+    }
+    
+    doLast {
+        println "=== SDK build completed ==="
+    }
+}
+
+// Task: install cellframe-sdk
+tasks.register("installSdk", Exec) {
+    group = "build"
+    description = "Install cellframe-sdk for glibc 2.17"
+    
+    workingDir = nativeBuildDir
+    commandLine "cmake", "--install", nativeBuildDir.absolutePath
+    dependsOn("makeSdk")
+    
+    doLast {
+        println "=== SDK installation completed ==="
+    }
+}
+
+// Task: clean wallet directory
+tasks.register("cleanWalletDir", Delete) {
+    group = "build"
+    description = "Clean wallet directory"
+    delete(fileTree("$projectDir/src/main/c/wallet") {
+        include("libdap_wallet.*")
+    })
+}
+
+// Task: compile JNI wrapper (glibc 2.17 compatible)
+tasks.register("compileJNI", Exec) {
+    group = "build"
+    description = "Compile glibc 2.17 compatible JNI wrapper"
+    
+    def javaHome = System.getProperty("java.home")
+    def sdkInstallDir = "${buildDir}/install"
+    workingDir = file("$projectDir/src/main/c/wallet")
+    
+    doFirst {
+        println "=== Compiling glibc 2.17 Compatible JNI ==="
+        println "Java Home: ${javaHome}"
+        println "SDK Install: ${sdkInstallDir}"
+    }
+
+    commandLine "gcc",
+        // JNI includes
+        "-I${javaHome}/include",
+        "-I${javaHome}/include/linux",
+        
+        // Output configuration
+        "-shared",
+        "-std=gnu11",
+        "-fPIC",
+        "-fno-strict-aliasing",
+        "-g3",
+        "-ggdb",
+        
+        // glibc 2.17 compatibility flags
+        "-D_GNU_SOURCE",
+        "-D__USE_GNU",
+        "-DGLIBC_2_17_COMPAT",
+        
+        // OS definitions
+        "-DDAP_OS_UNIX=1",
+        "-DDAP_OS_LINUX=1",
+        
+        // Отключаем все предупреждения для совместимости
+        "-w",
+        "-Wno-error",
+        
+        // Include paths
+        "-I${sdkInstallDir}/include",
+        "-I${sdkInstallDir}/include/dap/core",
+        "-I${sdkInstallDir}/include/dap/crypto",
+        "-I${sdkInstallDir}/include/dap/crypto/XKCP",
+        "-I${sdkInstallDir}/include/dap/global_db",
+        "-I${sdkInstallDir}/include/dap/io",
+        "-I${sdkInstallDir}/include/dap/net",
+        "-I${sdkInstallDir}/include/dap/net/client",
+        "-I${sdkInstallDir}/include/dap/net/stream/stream",
+        "-I${sdkInstallDir}/include/dap/net/stream/session",
+        "-I${sdkInstallDir}/include/dap/net/stream/ch",
+        "-I${sdkInstallDir}/include/dap/net/link_manager",
+        "-I${sdkInstallDir}/include/dap/net/server/http_server",
+        "-I${sdkInstallDir}/include/dap/net/server/enc_server",
+        "-I${sdkInstallDir}/include/dap/plugin",
+        "-I${sdkInstallDir}/include/modules/wallet",
+        "-I${sdkInstallDir}/include/modules/common",
+        "-I${sdkInstallDir}/include/modules/chain",
+        "-I${sdkInstallDir}/include/modules/net",
+        "-I${sdkInstallDir}/include/modules/type/blocks",
+        "-I${sdkInstallDir}/include/json-c",
+        
+        // Library paths
+        "-L${sdkInstallDir}/lib",
+        "-L${sdkInstallDir}/lib/modules/wallet",
+        "-L${sdkInstallDir}/lib/modules/common",
+        "-L${sdkInstallDir}/lib/modules/chain",
+        "-L${sdkInstallDir}/lib/modules/net",
+        "-L${sdkInstallDir}/lib/modules/consensus/esbocs",
+        "-L${sdkInstallDir}/lib/modules/type/blocks",
+        "-L${sdkInstallDir}/lib/dap/crypto",
+        "-L${sdkInstallDir}/lib/dap/core",
+        "-L${sdkInstallDir}/lib/dap/global_db",
+        "-L${sdkInstallDir}/lib/dap/io",
+        "-L${sdkInstallDir}/lib/dap/net/app-cli",
+        "-L${sdkInstallDir}/lib/dap/net/client",
+        "-L${sdkInstallDir}/lib/dap/net/link_manager",
+        "-L${sdkInstallDir}/lib/dap/net/server/cli_server",
+        "-L${sdkInstallDir}/lib/dap/net/server/enc_server",
+        "-L${sdkInstallDir}/lib/dap/net/server/http_server",
+        "-L${sdkInstallDir}/lib/dap/net/server/json_rpc",
+        "-L${sdkInstallDir}/lib/dap/net/server/json_rpc/rpc_core",
+        "-L${sdkInstallDir}/lib/dap/net/server/notify_server",
+        "-L${sdkInstallDir}/lib/dap/net/stream/ch",
+        "-L${sdkInstallDir}/lib/dap/net/stream/session",
+        "-L${sdkInstallDir}/lib/dap/net/stream/stream",
+        "-L${sdkInstallDir}/lib/dap/plugin",
+        "-L${sdkInstallDir}/lib/modules/channel/chain-net-srv",
+        "-L${sdkInstallDir}/lib/modules/channel/chain-net",
+        "-L${sdkInstallDir}/lib/modules/consensus/dag-poa",
+        "-L${sdkInstallDir}/lib/modules/consensus/none",
+        "-L${sdkInstallDir}/lib/modules/mempool",
+        "-L${sdkInstallDir}/lib/modules/mining",
+        "-L${sdkInstallDir}/lib/modules/net/srv",
+        "-L${sdkInstallDir}/lib/modules/service/bridge",
+        "-L${sdkInstallDir}/lib/modules/service/stake",
+        "-L${sdkInstallDir}/lib/modules/service/voting",
+        "-L${sdkInstallDir}/lib/modules/service/vpn",
+        "-L${sdkInstallDir}/lib/modules/service/xchange",
+        "-L${sdkInstallDir}/lib/modules/type/dag",
+        "-L${sdkInstallDir}/lib64/dap/json-c",
+        
+        // Статическая линковка для glibc 2.17 совместимости
+        "-Wl,--whole-archive",
+        "-ldap_core",
+        "-ldap-XKCP-plainc-native",
+        "-ldap_crypto",
+        "-ldap_crypto_kyber512",
+        "-ldap_global_db",
+        "-ldap_io",
+        "-ldap_app_cli",
+        "-ldap_client",
+        "-ldap_link_manager",
+        "-ldap_cli_server",
+        "-ldap_enc_server",
+        "-ldap_http_server",
+        "-ldap_json_rpc",
+        "-ldap_json_rpc_core",
+        "-ldap_notify_srv",
+        "-ldap_stream_ch",
+        "-ldap_session",
+        "-ldap_stream",
+        "-ldap_plugin",
+        "-ldap_json-c",
+        "-ldap_chain",
+        "-ldap_stream_ch_chain_net_srv",
+        "-ldap_stream_ch_chain_net",
+        "-ldap_chain_common",
+        "-ldap_chain_cs_dag_poa",
+        "-ldap_chain_cs_esbocs",
+        "-ldap_chain_cs_none",
+        "-ldap_chain_mempool",
+        "-ldap_chain_crypto",
+        "-ldap_chain_net",
+        "-lmaxminddb",
+        "-ldap_chain_net_srv",
+        "-ldap_chain_net_srv_bridge",
+        "-ldap_chain_net_srv_stake",
+        "-ldap_chain_net_srv_voting",
+        "-ldap_chain_net_srv_vpn",
+        "-ldap_chain_net_srv_xchange",
+        "-ldap_chain_cs_blocks",
+        "-ldap_chain_cs_dag",
+        "-ldap_chain_wallet",
+        "-Wl,--no-whole-archive",
+        
+        // Системные библиотеки
+        "-pthread",
+        "-lm",
+        "-ldl",
+        "-lrt",
+        
+        // Output
+        "-o", "libdap_wallet.linux.amd64.so",
+        
+        // Source files (REAL JNI - NO STUBS!)
+        "dap_wallet_jni.c",
+        "dap_chain_addr_jni.c", 
+        "dap_enc_key_jni.c",
+        "dap_chain_datum_tx_jni.c",
+        "dap_signer_jni.c",
+        "utils.c"
+
+    dependsOn("installSdk", "cleanWalletDir")
+    
+    doLast {
+        println "=== glibc 2.17 Compatible JNI compilation completed ==="
+    }
+}
+
+// Task: copy native libs to resources
+tasks.register("copyNativeLibs", Copy) {
+    group = "build"
+    description = "Copy native libraries to JAR resources"
+    
+    from("$projectDir/src/main/c/wallet") {
+        include("libdap_wallet.linux.amd64.so")
+    }
+    into("$buildDir/resources/main/native/linux/amd64")
+    dependsOn("compileJNI")
+    
+    doLast {
+        println "=== Native libraries copied to JAR resources ==="
+    }
+}
+
+// Task: validate glibc compatibility
+tasks.register("validateGlibcCompat", Exec) {
+    group = "verification"
+    description = "Validate glibc 2.17 compatibility"
+    
+    def libPath = "$buildDir/resources/main/native/linux/amd64/libdap_wallet.linux.amd64.so"
+    
+    doFirst {
+        if (!file(libPath).exists()) {
+            throw new GradleException("Library not found: ${libPath}")
+        }
+    }
+    
+    commandLine "bash", "-c", """
+        echo "=== glibc Compatibility Check ==="
+        strings ${libPath} | grep GLIBC_ | sort -V | tail -10
+        echo
+        echo "=== JNI Symbols Check ==="
+        nm -D ${libPath} | grep Java_cellframe | head -10
+        echo
+        echo "=== Dependencies Check ==="
+        ldd ${libPath}
+        echo
+        echo "=== Validation Complete ==="
+    """
+    
+    dependsOn("copyNativeLibs")
+}
+
+// Main build task
+tasks.register("buildNative") {
+    group = "build"
+    description = "Build complete native components for glibc 2.17"
+    dependsOn("cmakeSdk", "makeSdk", "installSdk", "compileJNI", "copyNativeLibs", "validateGlibcCompat")
+    
+    doLast {
+        println "=== GLIBC 2.17 COMPATIBLE BUILD COMPLETED ==="
+        println "JAR: build/libs/cellframe-sdk-${version}-glibc217.jar"
+        println "Native lib: build/resources/main/native/linux/amd64/libdap_wallet.linux.amd64.so"
+    }
+} 

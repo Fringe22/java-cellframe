@@ -6,7 +6,7 @@ import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.Delete
 group = "net.cellframe"
-version = "1.4-0"
+version = "1.4-1"
 
 repositories {
     mavenCentral()
