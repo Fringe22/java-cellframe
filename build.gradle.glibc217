@@ -3,7 +3,7 @@ plugins {
 }
 
 // glibc 2.17 compatibility version
-version = "1.4-1"
+version = "1.4-2"
 group = "cellframe"
 
 java {
