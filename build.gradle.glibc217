@@ -21,7 +21,7 @@ repositories {
 // glibc 2.17 compatibility JAR configuration
 tasks.named("jar") {
     enabled = true
-    archiveBaseName = "Cellframe-sdk"
+    archiveBaseName = "CellframeSDK"
     archiveVersion = version
 //    archiveClassifier = "glibc217"
     
