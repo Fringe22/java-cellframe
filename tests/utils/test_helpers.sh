@@ -232,7 +232,29 @@ print_test_summary() {
     fi
 }
 
-# Cleanup test files
+# Cleanup temporary test files (but keep wallet files)
+cleanup_temp_files() {
+    echo ""
+    echo "→ Cleaning up temporary files..."
+    
+    # List of patterns to clean up (excluding wallet files)
+    local cleanup_patterns=(
+        "$TEMP_DIR/test_transaction*.json"
+        "$TEMP_DIR/test_signed_transaction*.json"
+        "$TEMP_DIR/max_glibc"
+        "$TEMP_DIR/target_glibc"
+        "$TEMP_DIR/first_version"
+        "glibc-test"
+    )
+    
+    for pattern in "${cleanup_patterns[@]}"; do
+        rm -rf $pattern 2>/dev/null || true
+    done
+    
+    echo "✓ Cleanup completed"
+}
+
+# Cleanup all test files including wallets
 cleanup_test_files() {
     echo ""
     echo "→ Cleaning up test files..."
@@ -301,5 +323,6 @@ export -f validate_json
 export -f get_file_size
 export -f create_test_transaction
 export -f print_test_summary
+export -f cleanup_temp_files
 export -f cleanup_test_files
 export -f check_dependencies 

@@ -8,21 +8,31 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/utils/test_helpers.sh"
 
 # Test configuration
-SEED_PHRASE="test seed phrase for ci automation testing"
 NET_ID="0x0123"
+SEED_PHRASE="test seed phrase for ci automation testing"
+WALLET_ADDRESS_FILE="$TEMP_DIR/test_wallet_address.txt"
+WALLET_PATH_FILE="$TEMP_DIR/test_wallet_path.txt"  # Add this line
 
 main() {
     print_section "WALLET OPERATIONS TESTING"
     
+    # Clean up any existing wallet files
+    if [ -f "$WALLET_FILE_PATH" ]; then
+        echo "   Removing existing wallet file: $WALLET_FILE_PATH"
+        rm -f "$WALLET_FILE_PATH" 2>/dev/null || true
+    fi
+    
     # Test wallet creation
     test_wallet_creation
     
-    # Test address generation (if wallet creation succeeded)
-    if [ -f "$WALLET_FILE_PATH" ]; then
-        test_address_generation
-    else
-        record_test_warning "Address generation" "Skipped - wallet creation failed"
-    fi
+    # Test address generation
+    test_address_generation
+    
+    # Test seed phrase address generation
+    test_seed_address_generation
+    
+    # Test multiple networks
+    test_multiple_networks
     
     return 0
 }
@@ -42,6 +52,9 @@ test_wallet_creation() {
         if [ -f "$WALLET_FILE_PATH" ]; then
             record_test "Wallet creation" "✓"
             echo "   Wallet created successfully: $WALLET_FILE_PATH"
+            
+            # Save wallet path for other tests
+            echo "$WALLET_FILE_PATH" > "$WALLET_PATH_FILE"
             
             # Show wallet file properties
             local wallet_size
@@ -184,17 +197,13 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     
     # Run main test
     main
-    
-    # Run additional tests if main tests passed
-    test_seed_address_generation
-    test_multiple_networks
+    exit_code=$?
     
     # Print summary
     print_test_summary
-    exit_code=$?
     
-    # Cleanup
-    cleanup_test_files
+    # Cleanup temporary files (but keep wallet for other tests)
+    cleanup_temp_files
     
     exit $exit_code
 fi 

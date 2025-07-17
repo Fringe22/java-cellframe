@@ -128,8 +128,8 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     # Print summary
     print_test_summary
     
-    # Cleanup
-    cleanup_test_files
+    # Cleanup temporary files
+    cleanup_temp_files
     
     exit $exit_code
 fi 

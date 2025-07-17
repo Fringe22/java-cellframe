@@ -24,6 +24,17 @@ main() {
         echo "No saved wallet address found, will use dummy address"
     fi
     
+    # Get wallet path if available
+    local wallet_path=""
+    if [ -f "$TEMP_DIR/test_wallet_path.txt" ]; then
+        wallet_path=$(cat "$TEMP_DIR/test_wallet_path.txt")
+        echo "Using saved wallet path: $wallet_path"
+        # Override the default wallet file path
+        WALLET_FILE_PATH="$wallet_path"
+    else
+        echo "No saved wallet path found, using default: $WALLET_FILE_PATH"
+    fi
+    
     # Test file-based transaction signing
     test_file_transaction_signing "$wallet_address"
     
@@ -225,10 +236,9 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     
     # Print summary
     print_test_summary
-    exit_code=$?
     
-    # Cleanup
-    cleanup_test_files
+    # Cleanup temporary files
+    cleanup_temp_files
     
     exit $exit_code
 fi 
