@@ -106,13 +106,15 @@ fi
 echo ""
 
 echo "4. Testing address generation..."
-echo "   Command: java -jar '$JAR_FILE' -a -w '$WALLET_PATH' -i 0x0123"
-WALLET_ADDRESS_OUTPUT=$(java -jar "$JAR_FILE" -a -w "$WALLET_PATH" -i 0x0123 2>&1)
+# Wallet files are created with .dwallet extension
+WALLET_FILE_PATH="${WALLET_PATH}.dwallet"
+echo "   Command: java -jar '$JAR_FILE' -a -w '$WALLET_FILE_PATH' -i 0x0123"
+WALLET_ADDRESS_OUTPUT=$(java -jar "$JAR_FILE" -a -w "$WALLET_FILE_PATH" -i 0x0123 2>&1)
 ADDRESS_EXIT_CODE=$?
 
 if [ $ADDRESS_EXIT_CODE -eq 0 ]; then
-    # Extract clean address from output (last line that looks like an address)
-    WALLET_ADDRESS=$(echo "$WALLET_ADDRESS_OUTPUT" | grep -E '^[a-zA-Z0-9]{50,}$' | tail -1)
+    # Extract address from "Address: ..." line
+    WALLET_ADDRESS=$(echo "$WALLET_ADDRESS_OUTPUT" | grep "^Address:" | sed 's/Address: //')
     if [ -n "$WALLET_ADDRESS" ]; then
         echo "   Generated address: $WALLET_ADDRESS"
         echo "✓ Address generation test passed"
@@ -169,8 +171,8 @@ echo "   $(cat "$TRANSACTION_FILE")"
 echo ""
 
 echo "   → Signing transaction..."
-echo "   Command: java -jar '$JAR_FILE' -w '$WALLET_PATH' -f '$TRANSACTION_FILE' -o '$SIGNED_TRANSACTION_FILE' -i 0x0123 -b"
-SIGN_OUTPUT=$(java -jar "$JAR_FILE" -w "$WALLET_PATH" -f "$TRANSACTION_FILE" -o "$SIGNED_TRANSACTION_FILE" -i 0x0123 -b 2>&1)
+echo "   Command: java -jar '$JAR_FILE' -w '$WALLET_FILE_PATH' -f '$TRANSACTION_FILE' -o '$SIGNED_TRANSACTION_FILE' -i 0x0123 -b"
+SIGN_OUTPUT=$(java -jar "$JAR_FILE" -w "$WALLET_FILE_PATH" -f "$TRANSACTION_FILE" -o "$SIGNED_TRANSACTION_FILE" -i 0x0123 -b 2>&1)
 SIGN_EXIT_CODE=$?
 
 if [ $SIGN_EXIT_CODE -eq 0 ]; then
@@ -211,8 +213,8 @@ echo ""
 
 echo "6. Testing stdin/stdout transaction signing..."
 echo "   → Testing pipe-based transaction signing..."
-echo "   Command: cat '$TRANSACTION_FILE' | java -jar '$JAR_FILE' -w '$WALLET_PATH' -i 0x0123"
-PIPE_RESULT=$(cat "$TRANSACTION_FILE" | java -jar "$JAR_FILE" -w "$WALLET_PATH" -i 0x0123 2>&1)
+echo "   Command: cat '$TRANSACTION_FILE' | java -jar '$JAR_FILE' -w '$WALLET_FILE_PATH' -i 0x0123"
+PIPE_RESULT=$(cat "$TRANSACTION_FILE" | java -jar "$JAR_FILE" -w "$WALLET_FILE_PATH" -i 0x0123 2>&1)
 PIPE_EXIT_CODE=$?
 
 if [ $PIPE_EXIT_CODE -eq 0 ]; then
@@ -308,6 +310,6 @@ echo "=========================================="
 
 # Cleanup
 echo "→ Cleaning up temporary files..."
-rm -rf glibc-test /tmp/test_wallet_ci /tmp/max_glibc /tmp/target_glibc /tmp/first_version
+rm -rf glibc-test /tmp/test_wallet_ci.dwallet /tmp/max_glibc /tmp/target_glibc /tmp/first_version
 rm -f "$TRANSACTION_FILE" "$SIGNED_TRANSACTION_FILE"
 echo "✓ Cleanup completed" 
