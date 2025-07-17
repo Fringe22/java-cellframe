@@ -18,6 +18,7 @@ import java.io.BufferedReader;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Properties;
 import java.io.InputStreamReader;
 import java.io.BufferedWriter;
 import java.io.FileWriter;  
@@ -263,7 +264,7 @@ public class SignTool {
         Map<String, String> options = parseArgs(args);
 
         if (options.containsKey("version")) {
-            System.out.println("1.0-0");
+            System.out.println(loadVersion());
             System.exit(0);
         }
 
@@ -282,5 +283,23 @@ public class SignTool {
             System.out.println(HELP_TEXT);
             System.exit(1);
         }
+    }
+
+    /**
+     * Loads version from version.properties resource file
+     * @return version string or "unknown" if not found
+     */
+    private static String loadVersion() {
+        try (InputStream input = SignTool.class.getClassLoader().getResourceAsStream("version.properties")) {
+            if (input != null) {
+                Properties props = new Properties();
+                props.load(input);
+                return props.getProperty("version", "unknown");
+            }
+        } catch (IOException e) {
+            // Log error but don't crash the application
+            System.err.println("Warning: Could not load version.properties: " + e.getMessage());
+        }
+        return "unknown";
     }
 } 
