@@ -2,9 +2,11 @@ plugins {
     id 'java'
 }
 
-// glibc 2.17 compatibility version
-version = "1.4-2"
-group = "cellframe"
+// Read version and group from gradle.properties
+def props = new Properties()
+file("gradle.properties").withInputStream { props.load(it) }
+version = props.getProperty("version")
+group = props.getProperty("group")
 
 java {
     toolchain {
@@ -16,6 +18,33 @@ java {
 
 repositories {
     mavenCentral()
+}
+
+// Task: generate version.properties file from gradle.properties
+tasks.register("generateVersionProperties") {
+    description = "Generate version.properties file from gradle.properties"
+    group = "build"
+    
+    inputs.file("gradle.properties")
+    outputs.file("$buildDir/resources/main/version.properties")
+    
+    doLast {
+        def outputDir = file("$buildDir/resources/main")
+        outputDir.mkdirs()
+        
+        def versionFile = file("$buildDir/resources/main/version.properties")
+        versionFile.text = """# Generated version properties file
+version=${version}
+group=${group}
+name=${project.name}
+"""
+        println "Generated version.properties with version: ${version}"
+    }
+}
+
+// Ensure version.properties is generated before compiling
+tasks.named("processResources") {
+    dependsOn("generateVersionProperties")
 }
 
 // glibc 2.17 compatibility JAR configuration
