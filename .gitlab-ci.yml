@@ -5,6 +5,7 @@ variables:
 stages:
   - build
   - package
+  - release
 
 .ci-polygon:
   tags:
@@ -234,4 +235,29 @@ assemble_native_jar_GLIBC_217:
       java -jar "$MULTI_JAR" -z abc --get-addr --net-id 0x0001 || echo "Multi-JAR execution failed"
 
       /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ "$MULTI_JAR"
+
+
+# Generate Release Notes
+generate_release_notes:
+  extends: .ci-polygon
+  stage: release
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+.*$/  # Only run for version tags like v1.4-3
+  script:
+    - ./scripts/generate_release_notes.sh
+    - |
+      # Create GitLab Release using API
+      curl --request POST \
+        --header "PRIVATE-TOKEN: ${GITLAB_API_TOKEN}" \
+        --header "Content-Type: application/json" \
+        --data "{
+          \"name\": \"Release ${CI_COMMIT_TAG}\",
+          \"tag_name\": \"${CI_COMMIT_TAG}\",
+          \"description\": \"$(cat release_notes_${CI_COMMIT_TAG}.md)\"
+        }" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
+  artifacts:
+    paths:
+      - release_notes_*.md
+    expire_in: 1 week
 
