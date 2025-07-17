@@ -5,8 +5,8 @@ plugins {
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.Delete
-group = "net.cellframe"
-version = "1.4-2"
+
+// Version and group are now defined in gradle.properties
 
 repositories {
     mavenCentral()
@@ -783,12 +783,36 @@ tasks.register("buildNative") {
     dependsOn("cleanSdkInstall", "cmakeSdk", "makeSdk", "installSdk", "compileJNI", "copyNativeLibs")
 }
 
-tasks.named<ProcessResources>("processResources") {
-    dependsOn("copyNativeLibs")
-}
+// processResources dependencies are defined at the end of the file
 
 
 // Set UTF-8 encoding for Java compilation (for Windows, becuase  NativeLibraryLoader.java russian comments)
 tasks.named<JavaCompile>("compileJava") {
     options.encoding = "UTF-8"
+}
+
+// Task: generate version.properties file for runtime version access
+tasks.register("generateVersionProperties") {
+    group = "build"
+    description = "Generate version.properties file with project version"
+    
+    val versionPropsFile = file("$buildDir/resources/main/version.properties")
+    
+    doLast {
+        versionPropsFile.parentFile.mkdirs()
+        versionPropsFile.writeText("""
+            # Generated version properties file
+            version=${project.version}
+            group=${project.group}
+            name=${project.name}
+            buildTime=${System.currentTimeMillis()}
+        """.trimIndent())
+    }
+    
+    outputs.file(versionPropsFile)
+}
+
+// Make sure version.properties is generated before processing resources
+tasks.named<ProcessResources>("processResources") {
+    dependsOn("copyNativeLibs", "generateVersionProperties")
 }
