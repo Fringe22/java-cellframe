@@ -50,7 +50,7 @@ debian:amd64:glibc17:build:
     - cp build/libs/*.jar build/libs/linux.jar
     - javap -verbose -classpath build/libs/linux.jar cellframe.SignTool | grep "major version" || echo "javap failed"
     - ./tests/run_all_tests.sh
-#    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ build/libs/Cellframe*.jar
+    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ build/libs/Cellframe*.jar
   artifacts:
     paths:
       - build/libs/*.jar
@@ -137,7 +137,7 @@ android:armeabi-v7a:build:
     expire_in: 1 week
 
 # AGGREGATE *.jar
-.assemble_native_jar:
+assemble_native_jar:
   extends: .package
   image: demlabs/debian/amd64:java11
   needs:
@@ -188,7 +188,7 @@ android:armeabi-v7a:build:
 # AGGREGATE  with GLIBC 2.17 
 assemble_native_jar_GLIBC_217:
   extends: .package
-  
+  when: manual
   image: demlabs/debian/amd64:java11
   needs:
     - job: debian:amd64:glibc17:build
@@ -207,7 +207,7 @@ assemble_native_jar_GLIBC_217:
     - |
       set -e
       VERSION=$(./gradlew -q properties | grep "^version:" | sed "s/version: //" | tr -d "\r")
-      MULTI_JAR="CellframeSDK-${VERSION}-multi.jar"
+      MULTI_JAR="CellframeSDK-${VERSION}-multi-with-GLIBC2_17.jar"
 
       mkdir -p jar-content/native/linux/amd64
       mkdir -p jar-content/native/windows/amd64

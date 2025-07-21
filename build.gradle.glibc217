@@ -52,7 +52,7 @@ tasks.named("jar") {
     enabled = true
     archiveBaseName = "CellframeSDK"
     archiveVersion = version
-//    archiveClassifier = "glibc217"
+    archiveClassifier = "glibc217"
     
     manifest {
         attributes([
