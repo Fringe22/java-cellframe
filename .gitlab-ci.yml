@@ -29,13 +29,28 @@ debian:amd64:build:
     - java -jar build/libs/*.jar -z abc --get-addr --net-id 0x0001 || echo "JAR test failed"
     - cp build/libs/*.jar build/libs/linux.jar
     - javap -verbose -classpath build/libs/linux.jar cellframe.SignTool | grep "major version" || echo "javap failed"
-#    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ build/libs/CellframeSDK*.jar
+    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ build/libs/CellframeSDK*.jar
   artifacts:
     paths:
       - build/libs/*.jar
       - build/libs/linux.jar
       - build/resources/main/native/linux/amd64/*.so
     expire_in: 1 week
+
+
+
+# Debian AMD64    GLIBC 2.17
+.debian:amd64:glibc17:build:
+  extends: .build
+  image: demlabs/debian/amd64:glibc217
+  script:
+#    - ./gradlew clean build buildNative -Pplatform=linux --stacktrace --info
+    - ./gradlew clean build -b build.gradle.glibc217 --stacktrace
+    - java -jar build/libs/*.jar -z abc --get-addr --net-id 0x0001 || echo "JAR test failed"
+    - cp build/libs/*.jar build/libs/linux.jar
+    - javap -verbose -classpath build/libs/linux.jar cellframe.SignTool | grep "major version" || echo "javap failed"
+    - ./tests/run_all_tests.sh
+    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/ build/libs/Cellframe*.jar
 
 
 # Debian AMD64    GLIBC 2.17
