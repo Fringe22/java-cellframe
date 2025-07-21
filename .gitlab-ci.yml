@@ -40,7 +40,7 @@ debian:amd64:build:
 
 
 # Debian AMD64    GLIBC 2.17
-.debian:amd64:glibc17:build:
+debian:amd64:glibc17:build:
   extends: .build
   image: demlabs/debian/amd64:glibc217
   script:
