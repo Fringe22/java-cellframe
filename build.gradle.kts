@@ -1,5 +1,6 @@
 plugins {
     `java-library`
+    id("io.qameta.allure") version "2.11.2"
 }
 
 import org.gradle.api.tasks.Exec
@@ -13,11 +14,165 @@ repositories {
 }
 
 dependencies {
-    testImplementation("org.junit.jupiter:junit-jupiter:5.9.2")
+    // JUnit 5 platform for unit testing
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.1")
+    testImplementation("org.junit.jupiter:junit-jupiter-engine:5.10.1")
+    testImplementation("org.junit.jupiter:junit-jupiter-params:5.10.1")
+    
+    // Mockito for mocking dependencies
+    testImplementation("org.mockito:mockito-core:5.7.0")
+    testImplementation("org.mockito:mockito-junit-jupiter:5.7.0")
+    testImplementation("org.mockito:mockito-inline:5.2.0")
+    
+    // AssertJ for fluent assertions
+    testImplementation("org.assertj:assertj-core:3.24.2")
+    
+    // Testcontainers for integration testing (if needed)
+    testImplementation("org.testcontainers:junit-jupiter:1.19.3")
+    
+    // JMH for performance testing
+    testImplementation("org.openjdk.jmh:jmh-core:1.37")
+    testImplementation("org.openjdk.jmh:jmh-generator-annprocess:1.37")
+    
+    // System rules for testing system properties and environment
+    testImplementation("com.github.stefanbirkner:system-lambda:1.2.1")
+    
+    // JSON processing for testing
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.16.1")
+    
+    // Allure reporting
+    testImplementation("io.qameta.allure:allure-junit5:2.24.0")
+    testImplementation("io.qameta.allure:allure-java-commons:2.24.0")
 }
 
 tasks.test {
     useJUnitPlatform()
+    
+    // Enable detailed test output
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+    }
+    
+    // Configure test execution
+    maxHeapSize = "1g"
+    failFast = false
+    
+    // Enable parallel test execution
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
+}
+
+// Task for running integration tests separately
+tasks.register<Test>("integrationTest") {
+    useJUnitPlatform {
+        includeTags("integration")
+    }
+    group = "verification"
+    description = "Runs integration tests"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+}
+
+// Task for running unit tests only
+tasks.register<Test>("unitTest") {
+    useJUnitPlatform {
+        excludeTags("integration", "performance")
+    }
+    group = "verification"
+    description = "Runs unit tests only"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+}
+
+// Task for performance tests
+tasks.register<Test>("performanceTest") {
+    useJUnitPlatform {
+        includeTags("performance")
+    }
+    group = "verification"
+    description = "Runs performance tests"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+}
+
+// Configure Allure for all test tasks
+allure {
+    version = "2.24.0"
+    adapter {
+        aspectjWeaver.set(true)
+        frameworks {
+            junit5 {
+                adapterVersion.set("2.24.0")
+            }
+        }
+    }
+}
+
+// Configure all test tasks to use Allure
+tasks.withType<Test> {
+    useJUnitPlatform()
+    
+    // Allure results directory
+    systemProperty("allure.results.directory", "${project.buildDir}/allure-results")
+    
+    // Enable Allure listener
+    systemProperty("junit.jupiter.extensions.autodetection.enabled", "true")
+}
+
+// Task for comprehensive testing with Allure report generation
+tasks.register<Test>("testWithAllureReport") {
+    group = "verification"
+    description = "Runs all tests and generates Allure report"
+    
+    useJUnitPlatform()
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    
+    // Test execution configuration
+    maxHeapSize = "2g"
+    failFast = false
+    
+    // Detailed logging for CI
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+        showStandardStreams = true
+    }
+    
+    // Allure configuration
+    systemProperty("allure.results.directory", "${project.buildDir}/allure-results")
+    systemProperty("junit.jupiter.extensions.autodetection.enabled", "true")
+    
+    // Parallel execution for faster CI builds
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
+    
+    // Environment info for Allure
+    systemProperty("allure.link.tms.pattern", "https://gitlab.demlabs.net/cellframe/java-cellframe/-/issues/{}")
+    systemProperty("allure.link.issue.pattern", "https://gitlab.demlabs.net/cellframe/java-cellframe/-/issues/{}")
+    
+    // Finalized by Allure report generation
+    finalizedBy("allureReport")
+}
+
+// Custom task for generating Allure report with CI-friendly output
+tasks.register("generateAllureReport") {
+    group = "reporting"
+    description = "Generates Allure HTML report"
+    dependsOn("testWithAllureReport")
+    
+    doLast {
+        exec {
+            commandLine("allure", "generate", "${project.buildDir}/allure-results", "--output", "${project.buildDir}/allure-report", "--clean")
+        }
+    }
 }
 
 val forcedPlatform: String? = project.findProperty("platform") as String?

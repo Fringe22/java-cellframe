@@ -4,6 +4,7 @@ variables:
 
 stages:
   - build
+  - test
   - package
 
 .ci-polygon:
@@ -14,6 +15,11 @@ stages:
   extends: .ci-polygon
   stage: build
   timeout: 1h
+
+.test:
+  extends: .ci-polygon
+  stage: test
+  allow_failure: false
 
 .package:
   extends: .ci-polygon
@@ -135,6 +141,60 @@ android:armeabi-v7a:build:
       - build/libs/*.jar
       - build/resources/main/native/android/armeabi-v7a/*.so
     expire_in: 1 week
+
+# Professional Testing with Allure Reports
+professional_testing:
+  extends: .test
+  image: demlabs/debian/amd64:java11
+  needs:
+    - job: debian:amd64:glibc17:build
+      artifacts: true
+  before_script:
+    # Install Allure commandline tool
+    - curl -o allure-2.24.0.tgz -L "https://repo.maven.apache.org/maven2/io/qameta/allure/allure-commandline/2.24.0/allure-commandline-2.24.0.tgz"
+    - tar -xzf allure-2.24.0.tgz
+    - export PATH=$PWD/allure-2.24.0/bin:$PATH
+    - allure --version
+  script:
+    - echo "Running professional test suite with Allure reporting..."
+    
+    # Ensure we're on the testing branch
+    - git checkout feature/professional-test-coverage || echo "Branch may not exist, continuing..."
+    
+    # Run tests with Allure report generation
+    - ./gradlew clean testWithAllureReport --stacktrace --info
+    
+    # Generate Allure HTML report
+    - allure generate build/allure-results --output build/allure-report --clean
+    
+    # Create archive for deployment
+    - cd build/allure-report
+    - tar -czf ../allure-report.tar.gz .
+    - cd ../..
+    
+    # Verify report was generated
+    - ls -la build/allure-report/
+    - echo "Allure report generated successfully"
+    
+    # Deploy Allure report to public repository
+    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/test-reports/ build/allure-report.tar.gz
+    
+    # Also deploy uncompressed report
+    - cp -r build/allure-report allure-report-${CI_COMMIT_REF_NAME}
+    - /opt/buildtools/deploy_files.sh pub_cellframe java/java-cellframe/$CI_COMMIT_REF_NAME/test-reports/ allure-report-${CI_COMMIT_REF_NAME}/
+    
+  artifacts:
+    when: always
+    paths:
+      - build/allure-results/
+      - build/allure-report/
+      - build/allure-report.tar.gz
+      - build/test-results/
+      - build/reports/
+    reports:
+      junit: build/test-results/test*/TEST-*.xml
+    expire_in: 1 week
+  coverage: '/Code coverage: \d+\.\d+%/'
 
 # AGGREGATE *.jar
 assemble_native_jar:
