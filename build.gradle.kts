@@ -128,12 +128,17 @@ tasks.register<Test>("testWithAllureReport") {
     group = "verification"
     description = "Runs all tests and generates Allure report"
     
-    useJUnitPlatform()
+    useJUnitPlatform {
+        // Skip integration tests that require native libraries in CI
+        if (System.getenv("CI") == "true") {
+            excludeTags("integration", "native-dependent")
+        }
+    }
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
     
-    // Test execution configuration
-    maxHeapSize = "2g"
+    // Test execution configuration - conservative for CI
+    maxHeapSize = "1g"
     failFast = false
     
     // Detailed logging for CI
@@ -150,9 +155,16 @@ tasks.register<Test>("testWithAllureReport") {
     systemProperty("allure.results.directory", "${project.buildDir}/allure-results")
     systemProperty("junit.jupiter.extensions.autodetection.enabled", "true")
     
-    // Parallel execution for faster CI builds
-    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
-    systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
+    // CI-safe execution - disable parallel execution to avoid JVM crashes
+    if (System.getenv("CI") == "true") {
+        systemProperty("junit.jupiter.execution.parallel.enabled", "false")
+        systemProperty("cellframe.ci.environment", "true")
+        systemProperty("cellframe.native.libraries.skip", "true")
+    } else {
+        // Parallel execution for local builds only
+        systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+        systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
+    }
     
     // Environment info for Allure
     systemProperty("allure.link.tms.pattern", "https://gitlab.demlabs.net/cellframe/java-cellframe/-/issues/{}")

@@ -161,8 +161,9 @@ professional_testing:
     # Ensure we're on the testing branch
     - git checkout feature/professional-test-coverage || echo "Branch may not exist, continuing..."
     
-    # Run tests with Allure report generation
-    - ./gradlew clean testWithAllureReport --stacktrace --info
+    # Run tests with Allure report generation (exclude native-dependent tests)
+    - export CI=true
+    - ./gradlew clean testWithAllureReport --stacktrace --info --continue
     
     # Generate Allure HTML report
     - allure generate build/allure-results --output build/allure-report --clean

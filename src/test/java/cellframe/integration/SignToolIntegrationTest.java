@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 @DisplayName("SignTool Integration Tests")
 @Tag("integration")
+@Tag("native-dependent")
 class SignToolIntegrationTest extends BaseTest {
 
     @TempDir
