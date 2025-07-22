@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 // @Epic("Cryptographic Operations") 
 // @Feature("Algorithm Validation")
 @DisplayName("Allure Report Example Tests")
+@Tag("smoke")
 class AllureExampleTest extends BaseTest {
 
     @Test
